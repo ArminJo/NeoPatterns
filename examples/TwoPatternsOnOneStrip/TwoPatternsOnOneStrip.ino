@@ -1,5 +1,5 @@
 /*
- *  TwoPatternsOnOneStrip.cpp
+ *  TwoPatternsOnOneStrip.ino
  *
  *  Runs 2 patterns simultaneously on a NeoPixel strip. One is the main background pattern
  *  and the other is the fast moves pattern intended to be more random and quite seldom.
@@ -12,7 +12,7 @@
  *
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *
- *  Copyright (C) 2018-2025  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -33,7 +33,8 @@
 
 #include <Arduino.h>
 
-//#define INFO
+//#define INFO // To see informative output from the included library
+//#define DEBUG // To see additional debug output from the included library
 
 /*
  * Default values are suitable for Li-ion batteries.
@@ -49,8 +50,8 @@
 #define ENABLE_PATTERN_COLOR_WIPE
 #define ENABLE_PATTERN_SCANNER_EXTENDED
 #define ENABLE_PATTERN_RAINBOW_CYCLE
-#define DO_NOT_SUPPORT_RGBW // saves up to 428 bytes additional program memory for the AllPatternsOnMultiDevices() example.
-//#define DO_NOT_SUPPORT_BRIGHTNESS // saves up to 428 bytes additional program memory for the AllPatternsOnMultiDevices() example.
+#define DO_NOT_SUPPORT_RGBW // saves up to 450 bytes additional program memory for the AllPatternsOnMultiDevices() example.
+//#define DO_NOT_SUPPORT_BRIGHTNESS // saves up to 376 bytes additional program memory for the AllPatternsOnMultiDevices() example.
 //#define DO_NOT_SUPPORT_NO_ZERO_BRIGHTNESS // If activated, disables writing of zero only if brightness or color is zero. Saves up to 144 bytes ...
 #define TEST_PATTERN_LENGTH_FOR_PIXEL_DETECTION     6  // Adjust this value if test pattern length for successful detection is greater than 1
 #include <NeoPatterns.hpp>
@@ -94,7 +95,6 @@ void checkAndHandleVCCUndervoltage();
 //#define LI_ION_VCC_UNDERVOLTAGE_THRESHOLD_MILLIVOLT     3400 // Do not stress your battery and we require some power for standby
 //#define VCC_CHECK_PERIOD_MILLIS                         10000L // 10 seconds period of VCC checks
 //#define VCC_UNDERVOLTAGE_CHECKS_BEFORE_STOP     6 // Shutdown after 6 times (60 seconds) VCC below VCC_UNDERVOLTAGE_THRESHOLD_MILLIVOLT or 1 time below VCC_EMERGENCY_UNDERVOLTAGE_THRESHOLD_MILLIVOLT
-
 // construct the NeoPatterns instances
 NeoPatterns NeoPatternsBackground = NeoPatterns(NEOPIXEL_STRIP_LENGTH, PIN_NEOPIXEL_STRIP, NEO_GRB + NEO_KHZ800,
         &BackgroundPatternsHandler);
@@ -137,7 +137,7 @@ void setup() {
      * and adjust pixel buffer to the new length.
      * After this initialize the pixel regions with the parent object to also get the new length here
      */
-    uint16_t tActualNeopixelLength = NeoPatternsBackground.getAndAdjustActualNeopixelLenghtSimple();
+    uint16_t tActualNeopixelLength = NeoPatternsBackground.getAndAdjustActualNeopixelLengthSimple();
     Serial.print(F("Actual neopixel length="));
     Serial.println(tActualNeopixelLength);
 

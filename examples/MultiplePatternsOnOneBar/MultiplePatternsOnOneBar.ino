@@ -1,12 +1,12 @@
 /*
- *  MultiplePatternsOnOneBar.cpp
+ *  MultiplePatternsOnOneBar.ino
  *
  *  Runs 3 8-pixel patterns simultaneously on a 24 NeoPixel bar.
  *  This is done by using one base NeoPixel object and 3 NeoPatterns using the constructor NeoPatterns(NeoPixel *aParentNeoPixelObject, uint16_t aPixelOffset, ...
  *
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *
- *  Copyright (C) 2018  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -27,11 +27,13 @@
 
 #include <Arduino.h>
 
+//#define INFO // To see informative output from the included library
+//#define DEBUG // To see additional debug output from the included library
+
 #define ENABLE_PATTERN_COLOR_WIPE
 #define ENABLE_PATTERN_SCANNER_EXTENDED
 #define ENABLE_PATTERN_STRIPES
 #include <NeoPatterns.hpp>
-//#define DEBUG
 
 // Which pin on the Arduino is connected to the NeoPixels?
 #define PIN_NEOPIXEL  3

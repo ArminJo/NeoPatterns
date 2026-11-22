@@ -1,11 +1,11 @@
 /*
- *  AllPatternsOnMultiDevices.cpp
+ *  AllPatternsOnMultiDevices.ino
  *
  *  Shows all patterns for strips rings and matrixes included in the NeoPattern MatrixNeoPattern and Snake library.
  *
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *
- *  Copyright (C) 2018-2025  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -26,11 +26,13 @@
 
 #include <Arduino.h>
 
-#define INFO
-//#define DEBUG
+//#define INFO // To see informative output from the included library
+//#define DEBUG // To see additional debug output from the included library
 
-#define DO_NOT_SUPPORT_RGBW // saves up to 428 bytes additional program memory for the AllPatternsOnMultiDevices() example.
-//#define DO_NOT_SUPPORT_BRIGHTNESS // saves up to 428 bytes additional program memory for the AllPatternsOnMultiDevices() example.
+#define FONT_END7F // No fonts > 0x7f for Ticker supported - saves up to 1024 bytes program memory for the used 6x8 font
+#define DO_NOT_SUPPORT_DYNAMIC_OBJECTS // saves up to 42 bytes additional program memory for the AllPatternsOnMultiDevices() example.
+#define DO_NOT_SUPPORT_RGBW // saves up to 450 bytes program memory for the AllPatternsOnMultiDevices() example.
+//#define DO_NOT_SUPPORT_BRIGHTNESS // saves up to 376 bytes program memory for the AllPatternsOnMultiDevices() example.
 //#define DO_NOT_SUPPORT_NO_ZERO_BRIGHTNESS // If activated, disables writing of zero only if brightness or color is zero. Saves up to 144 bytes ...
 
 /*
@@ -41,7 +43,7 @@
 //#define VCC_CHECK_PERIOD_MILLIS                         10000L // 10 seconds period of VCC checks
 //#define VCC_UNDERVOLTAGE_CHECKS_BEFORE_STOP     6 // Shutdown after 6 times (60 seconds) VCC below VCC_UNDERVOLTAGE_THRESHOLD_MILLIVOLT or 1 time below VCC_EMERGENCY_UNDERVOLTAGE_THRESHOLD_MILLIVOLT
 #define LOCAL_INFO // For Serial output at isVCCUndervoltageMultipleTimes(). This is undefined after the include!
-#include "ADCUtils.hpp" // !!! Must be included before NeoPatterns.hpp !!!
+#include "ADCUtils.hpp" // !!! Must be included before MatrixSnake.hpp !!!
 #include "ToneUtils.hpp"
 
 #include <MatrixSnake.hpp>
@@ -86,7 +88,8 @@ NeoPatterns ring24 = NeoPatterns(&allPixel, 80, 24, ENABLE_CALLING_SHOW_OF_PAREN
 #else
 // construct the NeoPatterns instances
 NeoPatterns bar16 = NeoPatterns(16, PIN_NEOPIXEL_BAR_16, NEO_GRB + NEO_KHZ800, &allPatternsRandomHandler);
-NeoPatterns bar24 = NeoPatterns(24, PIN_NEOPIXEL_BAR_24, NEO_GRB + NEO_KHZ800, &TestPatterns);
+//NeoPatterns bar24 = NeoPatterns(24, PIN_NEOPIXEL_BAR_24, NEO_GRB + NEO_KHZ800, &TestPatterns); // 500 bytes
+NeoPatterns bar24 = NeoPatterns(24, PIN_NEOPIXEL_BAR_24, NEO_GRB + NEO_KHZ800, &allPatternsRandomHandler);
 NeoPatterns ring12 = NeoPatterns(12, PIN_NEOPIXEL_RING_12, NEO_GRB + NEO_KHZ800, &allPatternsRandomHandler);
 NeoPatterns ring16 = NeoPatterns(16, PIN_NEOPIXEL_RING_16, NEO_GRB + NEO_KHZ800, &allPatternsRandomHandler);
 NeoPatterns ring24 = NeoPatterns(24, PIN_NEOPIXEL_RING_24, NEO_GRB + NEO_KHZ800, &allPatternsRandomHandler);
@@ -118,7 +121,7 @@ void checkAndHandleVCCUndervoltage();
 void setup() {
     pinMode(LED_BUILTIN, OUTPUT);
 
-    delay(2000);
+//    delay(2000); // For video recording to have time after switch on
     Serial.begin(115200);
 #if defined(__AVR_ATmega32U4__) || defined(SERIAL_PORT_USBVIRTUAL) || defined(SERIAL_USB) /*stm32duino*/|| defined(USBCON) /*STM32_stm32*/ \
     || defined(SERIALUSB_PID)  || defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_attiny3217)
@@ -163,7 +166,7 @@ void setup() {
 #  if defined(DEBUG)
     initStackFreeMeasurement();
     initTrace();
-    printFreeRam(&Serial);
+    printRAMAndStackInfo(&Serial);
 #  endif
 #endif
 
@@ -343,7 +346,6 @@ void playUndervoltageAttentionTone() {
     delay(600);
     noToneSimpleAtPin3Or11();
     delay(600);
-
 
     // 1600 bytes program size
 //    tone(PIN_BUZZER, 2000, 200);

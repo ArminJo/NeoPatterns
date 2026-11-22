@@ -1,9 +1,9 @@
 /*
- *  NeoPatternsSimpleDemo.cpp
+ *  NeoPatternsSimpleDemo.ino
  *
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *
- *  Copyright (C) 2018  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -30,10 +30,10 @@
 #define PIN_NEOPIXEL_BAR_16          3
 
 // onComplete callback functions
-void TwoPatterns(NeoPatterns *aLedsPtr);
+void TwoPatternsHandler(NeoPatterns *aLedsPtr);
 
 // The NeoPatterns instances
-NeoPatterns bar16 = NeoPatterns(16, PIN_NEOPIXEL_BAR_16, NEO_GRB + NEO_KHZ800, &TwoPatterns);
+NeoPatterns bar16 = NeoPatterns(16, PIN_NEOPIXEL_BAR_16, NEO_GRB + NEO_KHZ800, &TwoPatternsHandler);
 
 void setup() {
     Serial.begin(115200);
@@ -45,7 +45,7 @@ void setup() {
     Serial.println(F("START " __FILE__ " from " __DATE__ "\r\nUsing library version " VERSION_NEOPATTERNS));
     bar16.printConnectionInfo(&Serial);
 
-    bar16.begin(); // This sets the pin.
+    bar16.begin(); // This initializes the pin.
 
     /*
      * First pattern ColorWipe
@@ -74,7 +74,7 @@ void setup() {
     /*
      * Now trigger the automatic patterns
      */
-    TwoPatterns(&bar16);
+    TwoPatternsHandler(&bar16);
 
     Serial.println("started");
     randomSeed(1234);
@@ -88,7 +88,7 @@ void loop() {
 /*
  * Simple handler for switching between 2 patterns
  */
-void TwoPatterns(NeoPatterns *aLedsPtr) {
+void TwoPatternsHandler(NeoPatterns *aLedsPtr) {
     static int8_t sState = 0;
 
     uint8_t tDuration = random8(20, 121);

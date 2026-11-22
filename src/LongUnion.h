@@ -47,6 +47,7 @@ union WordUnion {
     int16_t Word;
 #if __SIZEOF_POINTER__ == 2
     uint8_t *BytePointer; // Only on 16 bit pointer platforms like AVR, otherwise the union would be enlarged
+    uintptr_t *UIntPointer; // Only on 16 bit pointer platforms like AVR, otherwise the union would be enlarged
 #endif
     };
 #endif // _WORD_UNION_H
@@ -96,6 +97,13 @@ union LongUnion {
     uint32_t ULong;
     int32_t Long;
     float Float;
+#if __SIZEOF_POINTER__ == 2
+    uint8_t *BytePointer[2]; // Array of 2 for 16 bit pointer platforms like AVR, otherwise the union would be enlarged
+    uintptr_t *UIntPointer[2];
+#else
+    uint8_t *BytePointer[1]; // Array of 1 for 32 bit pointer platforms, otherwise the union would be enlarged
+    uintptr_t *UIntPointer[1];
+#endif
 };
 #endif // _LONG_UNION_H
 

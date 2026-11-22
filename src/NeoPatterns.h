@@ -7,7 +7,7 @@
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *  Extension are made to include more patterns and combined patterns and patterns for 8x8 NeoPixel matrix.
  *
- *  Copyright (C) 2018-2025  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -42,14 +42,15 @@
 #endif
 
 #include "NeoPixel.h"
+#include "LongUnion.h"
 
 #if !defined(__AVR__) && !defined(PROGMEM)
 #define PROGMEM
 #endif
 
-#define VERSION_NEOPATTERNS "3.5.0"
-#define VERSION_NEOPATTERNS_MAJOR 3
-#define VERSION_NEOPATTERNS_MINOR 5
+#define VERSION_NEOPATTERNS "4.0.0"
+#define VERSION_NEOPATTERNS_MAJOR 4
+#define VERSION_NEOPATTERNS_MINOR 0
 #define VERSION_NEOPATTERNS_PATCH 0
 // The change log is at the bottom of the file
 
@@ -136,6 +137,11 @@ const char DirectionNo[] = "no";
 const char* DirectionToString(uint8_t aDirection);
 
 #define MAXIMUM_HEAT_VALUE  0xFF // we have 8 bit for heat
+#define NEOPATTERN_REPETITIONS_FOREVER  0 // for Ember
+#define EMBER_MODE_RANDOM                           0
+#define EMBER_MODE_RANDOM_SOME_DARKER               1
+#define EMBER_MODE_RANDOM_SOME_BRIGHTER             2
+#define EMBER_MODE_RANDOM_SOME_DARKER_AND_BRIGHTER  3
 
 /*
  * Values for parameter aShowOnlyAtUpdate of init()
@@ -185,12 +191,14 @@ public:
     bool update();
     bool _update(bool aDoUpdate);
     bool update(uint8_t aBrightness);
+    void forceUpdate();
     void forceUpdate(uint8_t aBrightness);
 
     bool updateOrRedraw(bool aDoRedrawIfNoUpdate);
     bool updateOrRedraw(bool aDoRedrawIfNoUpdate, uint8_t aBrightness);
 
-    void stop();
+    void forceEnd(); // End pattern and call callback
+    void stop(); // End pattern and remove callback
 
     void updateShowAndWaitForPatternToStop();
     void updateShowAndWaitForPatternToStop(uint8_t aBrightness);
@@ -198,27 +206,7 @@ public:
     bool updateAndShowAlsoAllChildPatterns(uint8_t aBrightness, bool aEnableChildOverlay = DISABLE_CHILD_OVERLAY);
     void updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop(bool aEnableChildOverlay = DISABLE_CHILD_OVERLAY);
     void updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop(uint8_t aBrightness, bool aEnableChildOverlay =
-            DISABLE_CHILD_OVERLAY);
-
-    // deprecated
-    bool updateAndShowAlsoAllPartialPatterns() __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatterns()")));
-    bool updateAndShowAlsoAllPartialPatterns(uint8_t aBrightness)
-            __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatterns()")));
-    void updateAndShowAlsoAllPartialPatternsAndWaitForPatternsToStop()
-            __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop()")));
-    void updateAndShowAlsoAllPartialPatternsAndWaitForPatternsToStop(uint8_t aBrightness)
-            __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop()")));
-
-    void updateAndWaitForPatternToStop() __attribute__ ((deprecated ("Renamed to updateShowAndWaitForPatternToStop()")));
-    void updateAndWaitForPatternToStop(uint8_t aBrightness)
-            __attribute__ ((deprecated ("Renamed to updateShowAndWaitForPatternToStop()")));
-    bool updateAllPartialPatterns() __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatterns()")));
-    bool updateAllPartialPatterns(uint8_t aBrightness)
-            __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatterns()")));
-    void updateAllPartialPatternsAndWaitForPatternsToStop()
-            __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop()")));
-    void updateAllPartialPatternsAndWaitForPatternsToStop(uint8_t aBrightness)
-            __attribute__ ((deprecated ("Renamed to updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop()")));
+    DISABLE_CHILD_OVERLAY);
 
     void showPatternInitially();
     bool decrementTotalStepCounter();
@@ -233,16 +221,12 @@ public:
      */
 #if defined(ENABLE_PATTERN_RAINBOW_CYCLE)
     void RainbowCycle(uint8_t aIntervalMillis, uint8_t aDirection = DIRECTION_UP, uint8_t aRepetitions = 1);
-    void RainbowCycleD(uint8_t aCompleteDurationMillis, uint8_t aDirection = DIRECTION_UP, uint8_t aRepetitions = 1)
-            __attribute__ ((deprecated ("Renamed to RainbowCycleDuration()")));
-    void RainbowCycleDuration(uint8_t aCompleteDurationMillis, uint8_t aDirection = DIRECTION_UP, uint8_t aRepetitions = 1);
+    void RainbowCycleDuration(uint16_t aCompleteDurationMillis, uint8_t aDirection = DIRECTION_UP, uint8_t aRepetitions = 1);
     bool RainbowCycleUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
 #endif
 #if defined(ENABLE_PATTERN_COLOR_WIPE)
     void ColorWipe(color32_t aColor, uint16_t aIntervalMillis, bool aDoNotClearBefore = CLEAR_PATTERN_BEFORE, uint8_t aDirection =
-            DIRECTION_UP);
-    void ColorWipeD(color32_t aColor, uint16_t aCompleteDurationMillis, bool aDoNotClearBefore = CLEAR_PATTERN_BEFORE,
-            uint8_t aDirection = DIRECTION_UP) __attribute__ ((deprecated ("Renamed to ColorWipeDuration()")));
+    DIRECTION_UP);
     void ColorWipeDuration(color32_t aColor, uint16_t aCompleteDurationMillis, bool aDoNotClearBefore = CLEAR_PATTERN_BEFORE,
             uint8_t aDirection = DIRECTION_UP);
     bool ColorWipeUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
@@ -261,9 +245,6 @@ public:
     bool DelayUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
 
 #if defined(ENABLE_PATTERN_STRIPES)
-    void StripesD(color32_t aColor1, uint8_t aLength1, color32_t aColor2, uint8_t aLength2, uint16_t aNumberOfSteps,
-            uint16_t aCompleteDurationMillis, uint8_t aDirection = DIRECTION_UP)
-                    __attribute__ ((deprecated ("Renamed to StripesDuration()")));
     void StripesDuration(color32_t aColor1, uint8_t aLength1, color32_t aColor2, uint8_t aLength2, uint16_t aNumberOfSteps,
             uint16_t aCompleteDurationMillis, uint8_t aDirection = DIRECTION_UP);
     void Stripes(color32_t aColor1, uint8_t aLength1, color32_t aColor2, uint8_t aLength2, uint16_t aNumberOfSteps,
@@ -280,9 +261,6 @@ public:
 #if defined(ENABLE_PATTERN_SCANNER_EXTENDED)
     void ScannerExtended(color32_t aColor, uint8_t aLength, uint16_t aIntervalMillis, uint16_t aNumberOfBouncings = 0,
             uint8_t aMode = 0, uint8_t aDirection = DIRECTION_UP);
-    void ScannerExtendedD(color32_t aColor, uint8_t aLength, uint16_t aCompleteDurationMillis, uint16_t aNumberOfBouncings = 0,
-            uint8_t aMode = 0, uint8_t aDirection = DIRECTION_UP)
-                    __attribute__ ((deprecated ("Renamed to ScannerExtendedDuration()")));
     void ScannerExtendedDuration(color32_t aColor, uint8_t aLength, uint16_t aCompleteDurationMillis, uint16_t aNumberOfBouncings =
             0, uint8_t aMode = 0, uint8_t aDirection = DIRECTION_UP);
     bool ScannerExtendedUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
@@ -294,7 +272,7 @@ public:
 #endif
 
 #if defined(ENABLE_PATTERN_TWINKLE)
-    void Twinkle(color32_t aColorSpecial, uint8_t aPercentageOfStripFilling, uint16_t aIntervalMillis, uint16_t aRepetitions,
+    void Twinkle(color32_t aColorSpecial, uint8_t aAverageNumberOfActivePixel, uint16_t aIntervalMillis, uint16_t aRepetitions,
             bool aDoNotClearBefore = CLEAR_PATTERN_BEFORE);
     bool TwinkleUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
 #endif
@@ -308,11 +286,17 @@ public:
 #if defined(ENABLE_PATTERN_FIRE)
     void Fire(uint16_t aNumberOfSteps = 100, uint16_t aIntervalMillis = 30, uint8_t aDirection = DIRECTION_UP);
     bool FireUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
+    void FireDealloc();
 #endif
+
 #if defined(ENABLE_PATTERN_EMBER)
-    void Ember(uint8_t aMinHeatValue, uint8_t aMaxHeatValue, uint8_t aMode, uint8_t aIncreaseIntervalFactor,
-            uint16_t aNumberOfDecreasingSteps, uint16_t aIntervalMillis);
-    void initEmberHeat(uint8_t aMinHeatValue, uint8_t aMaxHeatValue, uint8_t aMode);
+    void Ember(uint8_t aBaseHeat, uint8_t aDeltaHeat, uint8_t aDeltaFactorTimes4ForSpots, uint8_t aEmberMode,
+            uint16_t aIntervalMillis, uint16_t aRepetitions);
+    void EmberSetValues(uint8_t aBaseHeat, uint8_t aDeltaHeat, uint8_t aDeltaFactorTimes4ForSpots, uint8_t aEmberMode,
+            uint16_t aIntervalMillis);
+    void EmberDealloc();
+    void EmberSetRandomHeat(uint16_t aPixelIndex, uint8_t aBaseHeat, uint8_t aDeltaHeat, uint8_t aDeltaMode);
+    void EmberNewTargetHeat();
     bool EmberUpdate(bool aDoUpdate = UPDATE_AND_DRAW_NEW_PATTERN);
 #endif
 
@@ -344,8 +328,6 @@ public:
 
 #if defined(__AVR__)
     void getPatternName(uint8_t aPatternNumber, char *aBuffer, uint8_t aBuffersize);
-#else
-    // use PatternNamesArray[aPatternNumber] on other platforms
 #endif
     void printPatternName(Print *aSerial);
     void printPatternName(Print *aSerial, uint8_t aPatternNumber);
@@ -353,11 +335,13 @@ public:
     void printPattern(Print *aSerial);
     void printlnPattern(Print *aSerial);
 
+
+
     /*
      * Internal control variables
      */
     uint8_t ActivePattern; // Number of pattern which is running. If no callback activated, set to PATTERN_NONE in decrementTotalStepCounter().
-    uint16_t Interval;   // Milliseconds between updates
+    uint16_t Interval;     // Milliseconds between updates
     unsigned long lastUpdate; // Milliseconds of last update of pattern. Set by decrementTotalStepCounter(), showPatternInitially() or XXXupdate()
 
     void (*OnPatternComplete)(NeoPatterns*); // Callback on completion of pattern. This should set aLedsPtr->ActivePattern = PATTERN_NONE; if no other pattern is started.
@@ -365,7 +349,7 @@ public:
     /*
      * Variables for almost each pattern
      */
-    int16_t TotalStepCounter; // Total number of steps in the pattern including all repetitions and the last delay step to show the end result
+    uint16_t TotalStepCounter; // Total number of steps in the pattern including all repetitions and the last delay step to show the end result
     int16_t Index; // or Position. Counter for basic patterns. Current step within the pattern. Step counter of snake. int for Cylon.
     color32_t Color1;           // Main pattern color
     int8_t Direction;           // Direction to run the pattern  DIRECTION_UP, DIRECTION_LEFT, DIRECTION_DOWN or DIRECTION_RIGHT
@@ -385,15 +369,15 @@ public:
 #define FLAG_DO_NOT_CLEAR                   0x10
 #define FLAG_END_WITH_BLACK                 0x20    // Last color of FLASH pattern is black
 // see also: #define FLAG_TICKER_DATA_IN_FLASH 0x01 // Flag if DataPtr points to RAM or FLASH.
-    uint8_t PatternFlags;  // special behavior of the pattern - BouncingBall: PercentageOfLossAtBounce
+    uint8_t PatternFlags;  // special behavior of the pattern - BouncingBall: PercentageOfLossAtBounce, Ember: Mode.
 
     union {
         uint8_t PatternLength;      // Length of a (scanner, stripes) pattern
-        uint8_t NumberOfSteps;      // For Fade
+        uint8_t NumberOfSteps;      // For Fade and Ember
         uint8_t IndexOfTopPixel;    // BouncingBall: Current integer IndexOfTopPixel
         uint8_t Cooling;            // Fire: Cooling
         uint8_t NumberOfFlakes;     // Snow: Number of flakes
-        uint8_t AverageNumberOfActivePixel;     // Twinkle: AverageNumberOfActivePixel
+        uint8_t AverageNumberOfActivePixel; // Twinkle: AverageNumberOfActivePixel
     } ByteValue1;
 
     /*
@@ -401,17 +385,19 @@ public:
      */
     union {
         uint8_t PatternLength;          // 2. length of a (stripes) pattern
-        uint8_t SnakeAutorunStep;
+        uint8_t SnakeAutorunStep; // AUTORUN_MODE_SHOW_END or AUTORUN_MODE_SHOW_SCORE or AUTORUN_MODE_MOVE_SCORE or AUTORUN_MODE_START_NEW
         uint8_t ScannerIntervalMillis;  // for delay of multiple falling stars
+        uint8_t DeltaHeat;              // Ember:
     } ByteValue2;
 
     union {
-        color32_t BackgroundColor;
-        color32_t Color2;               // second pattern color
-        uint8_t *PixelHeatArrayPtr;   // Allocated array for current heat values for Fire + Ember pattern
+        uint8_t ByteValue3;
+        uint8_t DeltaFactorTimes4ForSpots; // Ember
         uint16_t StartIntervalMillis;   // BouncingBall: interval for first step
         uint16_t NumberOfBouncings;     // ScannerExtended: Number of bounces
-        uint32_t LongValue;
+        color32_t BackgroundColor;
+        color32_t Color2;               // second pattern color
+        LongUnion LongUnion1;
     } LongValue1;
 
     union {
@@ -422,9 +408,12 @@ public:
             uint16_t Interval1;             // Flash: interval for color1
             uint16_t Interval2;             // Flash: interval for color2
         } Intervals;
-        uint32_t LongValue2;
-        uint8_t *PixelTargetHeatArrayPtr;   // Allocated array for target heat values for Ember pattern
+        struct {
+            uint8_t *PixelHeatArrayPtr;    // Allocated array for current heat values for Fire + Ember pattern
+            uint8_t *PixelTargetHeatArrayPtr; // Allocated array for target heat values for Ember pattern
+        } Pointers;
         void *Pointer2;
+        LongUnion LongUnion1;
     } LongValue2;
 
     union {
@@ -437,7 +426,7 @@ public:
     /*
      * for multiple pattern extensions
      */
-    uint16_t Repetitions;               // counter for multipleHandler
+    uint16_t Repetitions;               // counter for multipleHandler or Ember
     void (*NextOnPatternCompleteHandler)(NeoPatterns*);  // Next callback after completion of multiple pattern
     /*
      * List of all NeoPatterns
@@ -478,11 +467,24 @@ void __attribute__((weak)) UserPattern2(NeoPatterns *aNeoPatterns, color32_t aCo
 #endif
 
 /*
+ * Version 4.0.0 - 11/2026
+ * - Added: Pattern EMBER and functions forceEnd(), MatrixNeoPatterns::stop() and MatrixSnake::forceEnd().
+ * - Added: Classes VUBar, NeoPixelVU and MatrixNeoPixelVU for VU bars and new examples ThreeVUBars and SoundToNeoPixelVU.
+ * - Changed: stop() now ends the pattern immediately and frees its memory.
+ * - Changed: Renamed SnakeStop() to SnakeForceEnd() and MatrixPatternsDemo() to MatrixPatternsDemoHandler().
+ * - Changed: Snake length and high score now 8 bit.
+ * - Changed: Renamed getAndAdjustActualNeopixelLenghtSimple() to getAndAdjustActualNeopixelLengthSimple().
+ * - Changed: Parameter aDrawFromBottom of drawBar() and drawBarFromColorArray() is replaced by aDrawFromTop, which has the inverted meaning. The default is still to draw from bottom.
+ * - Changed: On AVR, the included _Adafruit_NeoPixel.h file has #define NEO_KHZ400 (for old Neopixels) disabled, which saves 260 bytes and 6 bytes RAM for AllPatternsOnMultiDevices. Do not include <Adafruit_NeoPixel.h> additionally.
+ * - Changed: NeoPixel::drawBarFromColorArray() now uses the first color of the array for the pixel where the bar starts. Before, the order of the colors was reversed.
+ * - Removed: SnowStop() and FireMatrixStop(), use forceEnd() instead.
+ * - Removed: All deprecated functions and definitions which were already deprecated in version 3.5.
+ *
  * Version 3.5.0 - 10/2026
- * - Minor improvements.
- * - Added printPatternName(Print *aSerial);
- * - Changed function signatures; Parameter Print *aSerial is always the first parameter.
- * - Improved examples.
+ * - Added: printPatternName(Print *aSerial);
+ * - Changed: Minor improvements.
+ * - Changed: function signatures; Parameter Print *aSerial is always the first parameter.
+ * - Changed: Improved examples.
  *
  * Version 3.4.0 - 02/2026
  * - Renamed UnderlyingNeoPixelObject to ParentNeoPixelObject.
@@ -496,7 +498,6 @@ void __attribute__((weak)) UserPattern2(NeoPatterns *aNeoPatterns, color32_t aCo
  * - New functions setCompensatedInterval() and copyRegion().
  * - Renamed ColorWipeD() to ColorWipeDuration() etc. and new FadeDuration() etc.
  * - Renamed setBrightnessValue() to setBrightness().
- * - Member variable Interval is now signed.
  * - Copied and used random8() from FastLED https://github.com/FastLED/FastLED/blob/master/src/lib8tion/random8.h
  *
  * Version 3.2.0 - 09/2024

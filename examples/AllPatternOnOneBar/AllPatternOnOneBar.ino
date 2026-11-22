@@ -1,11 +1,11 @@
 /*
- *  AllPatternOnOneBar.cpp
+ *  AllPatternOnOneBar.ino
  *
  *  Shows all NeoPatterns included in the NeoPatterns library randomly on one 16 pixel bar.
  *
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *
- *  Copyright (C) 2018-2022  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -26,9 +26,10 @@
 
 #include <Arduino.h>
 
-#include <NeoPatterns.hpp>
+#define INFO // To see informative output from the included library and this program
+//#define DEBUG // To see additional debug output from the included library
 
-#define INFO // if not defined, no Serial related code should be linked
+#include <NeoPatterns.hpp>
 
 // Which pin on the Arduino is connected to the NeoPixels?
 #define PIN_NEOPIXEL_BAR_16          3

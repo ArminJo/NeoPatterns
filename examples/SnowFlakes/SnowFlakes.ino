@@ -1,12 +1,12 @@
 /*
- * SnowFlakes.cpp
+ * SnowFlakes.ino
  *
  *  First shows fixed snowflake pattern on a 8x8 Matrix and then creates random patterns.
  *  Inspired by https://learn.adafruit.com/neopixel-matrix-snowflake-sweater
  *
  *  You need to install "Adafruit NeoPixel" library under "Tools -> Manage Libraries..." or "Ctrl+Shift+I" -> use "neoPixel" as filter string
  *
- *  Copyright (C) 2019-2022  Armin Joachimsmeyer
+ *  Copyright (C) 2019-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -27,10 +27,10 @@
 
 #include <Arduino.h>
 
-//#define TRACE
-
-#define DO_NOT_SUPPORT_RGBW // saves up to 428 bytes additional program memory for the AllPatternsOnMultiDevices() example.
-//#define DO_NOT_SUPPORT_BRIGHTNESS // saves up to 428 bytes additional program memory for the AllPatternsOnMultiDevices() example.
+//#define INFO // To see informative output from the included library
+//#define DEBUG // To see additional debug output from the included library
+#define DO_NOT_SUPPORT_RGBW // saves up to 450 bytes additional program memory for the AllPatternsOnMultiDevices() example.
+//#define DO_NOT_SUPPORT_BRIGHTNESS // saves up to 376 bytes additional program memory for the AllPatternsOnMultiDevices() example.
 //#define DO_NOT_SUPPORT_NO_ZERO_BRIGHTNESS // If activated, disables writing of zero only if brightness or color is zero. Saves up to 144 bytes ...
 
 #include <MatrixNeoPatterns.hpp>
@@ -107,7 +107,7 @@ void setup() {
 void loop() {
     // show random pattern in random color
     uint16_t tPatternValue = random(250, 64000);
-    uint8_t tColorValue = random(255);
+    uint8_t tColorValue = random8(255);
     NeoPixelMatrix.drawQuarterPatternOdd(tPatternValue, NeoPixelMatrix.Wheel(tColorValue), COLOR32_BLACK); // 1
     Serial.print(F("Pattern value=0x"));
     Serial.print(tPatternValue, HEX);

@@ -100,13 +100,10 @@ struct SnowFlakeInfoStruct {
 class MatrixNeoPatterns: public MatrixNeoPixel, public NeoPatterns {
 public:
     MatrixNeoPatterns();
-    void init();
     MatrixNeoPatterns(uint8_t aColumns, uint8_t aRows, uint8_t aPin, uint8_t aMatrixGeometry, neoPixelType aTypeOfPixel,
             void (*aPatternCompletionCallback)(NeoPatterns*)=nullptr);
     bool init(uint8_t aColumns, uint8_t aRows, uint8_t aPin, uint8_t aMatrixGeometry, neoPixelType aTypeOfPixel,
             void (*aPatternCompletionCallback)(NeoPatterns*)=nullptr);
-
-    void setGeometry(uint8_t aRows, uint8_t aColoums);
 
 #if defined(ENABLE_MATRIX_PATTERN_TICKER)
     void TickerPGM(const char *aStringPtrPGM, color32_t aForegroundColor, color32_t aBackgroundColor, uint16_t aIntervalMillis,
@@ -133,13 +130,15 @@ public:
     void moveArrayContent(uint8_t aDirection);
     void moveArrayContent(uint8_t aDirection, color32_t aBackgroundColor);
 
+    bool _update();
     bool update();
     bool update(uint8_t aBrightness);
+    void stop();
+    void forceEnd();
 
 #if defined(ENABLE_MATRIX_PATTERN_SNOW)
     bool Snow(uint16_t aNumberOfSteps = 500, uint16_t aIntervalMillis = 20);
     bool SnowUpdate();
-    void SnowStop();
 
     void setRandomFlakeParameters(uint8_t aSnowFlakeIndex);
     void drawSnowFlake(uint8_t aSnowFlakeIndex);
@@ -151,7 +150,6 @@ public:
 #if defined(ENABLE_MATRIX_PATTERN_FIRE)
     bool Fire(uint16_t aNumberOfSteps = 200, uint16_t aIntervalMillis = 30);
     bool FireMatrixUpdate();
-    void FireMatrixStop();
     void FireMatrixDealloc();
     /*
      * Two arrays for double buffering. Used for fire pattern
@@ -170,7 +168,7 @@ public:
     void setInitHeat();
 };
 
-void MatrixPatternsDemo(NeoPatterns *aLedsPtr);
+void MatrixPatternsDemoHandler(NeoPatterns *aLedsPtr);
 
 void myLoadTest(MatrixNeoPatterns *aLedsPtr);
 

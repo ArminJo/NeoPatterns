@@ -17,9 +17,8 @@
  *  The parameters were changed by the update before drawing the next pattern step. This allows arbitrary refresh (doUpdate = false) for the specified period.
  *  The very last step only does termination and calls the callback function, which will show the next pattern, but does not call show by itself,
  *  thus allowing to see the last pattern step for the specified period.
- *  Therefore a pattern with 4 different pattern steps needs 4 updates, the last updates only switches to next pattern or sets ActivePattern to PATTERN_NONE.
  *
- *  Copyright (C) 2018-2025  Armin Joachimsmeyer
+ *  Copyright (C) 2018-2026  Armin Joachimsmeyer
  *
  *  This file is part of NeoPatterns https://github.com/ArminJo/NeoPatterns.
  *
@@ -43,7 +42,6 @@
 #include <Arduino.h>
 
 #include "NeoPatterns.h"
-#include "LongUnion.h" // for faster random()
 
 // include sources
 #include "NeoPixel.hpp"
@@ -84,8 +82,8 @@ const char PatternUnknown[] PROGMEM ="Unknown";
 // ActivePattern can be used as index of PatternNamesArray
 const char *const PatternNamesArray[] PROGMEM = { PatternNone, PatternRainbowCycle, PatternColorWipe, PatternFade, PatternDelay,
         PatternScannerExtended, PatternStripes, PatternFlash, PatternProcessSelectiveColor, PatternHeartbeat, PatternFire,
-        PatternTwinkle, PatternBouncingBall, PatternEmber, PatternUserPattern1, PatternUserPattern2, MatrixPatternTicker, MatrixPatternMove,
-        MatrixPatternMovingPicture, PatternFire, MatrixPatternSnow, MatrixExtraPatternSnake, PatternUnknown };
+        PatternTwinkle, PatternBouncingBall, PatternEmber, PatternUserPattern1, PatternUserPattern2, MatrixPatternTicker,
+        MatrixPatternMove, MatrixPatternMovingPicture, PatternFire, MatrixPatternSnow, MatrixExtraPatternSnake, PatternUnknown };
 
 // array of update function pointer, not used since it needs 150 bytes more :-(
 //bool (NeoPatterns::*sUpdateFunctionPointerArray[])(
@@ -120,16 +118,25 @@ NeoPatterns::NeoPatterns() : // @suppress("Class members should be properly init
  */
 void NeoPatterns::_insertIntoNeopatternsList() {
     /*
-     * Insert "this" in the NextNeoPatternsObject list
+     * Insert "this" in the NextNeoPatternsObject list, but only once.
+     * init() can be called more than once for an object, e.g. by the default constructor and later by init(...),
+     * which would otherwise create a circular list.
      */
-    NextNeoPatternsObject = nullptr;
     NeoPatterns *tNextObjectPointer = FirstNeoPatternsObject;
     if (tNextObjectPointer == nullptr) {
+        NextNeoPatternsObject = nullptr;
         FirstNeoPatternsObject = this;
     } else {
-        while (tNextObjectPointer->NextNeoPatternsObject != nullptr) {
+        while (true) {
+            if (tNextObjectPointer == this) {
+                return; // already in list
+            }
+            if (tNextObjectPointer->NextNeoPatternsObject == nullptr) {
+                break;
+            }
             tNextObjectPointer = tNextObjectPointer->NextNeoPatternsObject;
         }
+        NextNeoPatternsObject = nullptr;
         tNextObjectPointer->NextNeoPatternsObject = this;
     }
 }
@@ -137,7 +144,7 @@ void NeoPatterns::_insertIntoNeopatternsList() {
 void NeoPatterns::init() {
     OnPatternComplete = nullptr;
     ActivePattern = PATTERN_NONE;
-    LongValue1.PixelHeatArrayPtr = nullptr;
+    LongValue2.Pointers.PixelHeatArrayPtr = nullptr;
     _insertIntoNeopatternsList();
 }
 
@@ -290,17 +297,17 @@ bool NeoPatterns::updateAndShowAlsoAllChildPatterns(bool aEnableChildOverlay) {
                 tNeedShow |= tNextObjectPointer->updateOrRedraw(DO_NO_REDRAW_IF_NO_UPDATE); // This does not call show() for any patterns
             }
 #if defined(LOCAL_TRACE)
-        printPin(&Serial);
-        Serial.print(F("&Pattern=0x"));
-        Serial.print((uintptr_t) tNextObjectPointer, HEX);
-        Serial.print(F(" &nextPattern=0x"));
-        Serial.print((uintptr_t) tNextObjectPointer->NextNeoPatternsObject, HEX);
-        Serial.print(F(" ActivePattern="));
-        Serial.print(tNextObjectPointer->ActivePattern);
-        Serial.print(F(" &ParentNeoPixel=0x"));
-        Serial.print((uintptr_t) tNextObjectPointer->ParentNeoPixelObject, HEX);
-        Serial.print(F(" tNeedShow="));
-        Serial.println(tNeedShow);
+            printPin(&Serial);
+            Serial.print(F("&Pattern=0x"));
+            Serial.print((uintptr_t) tNextObjectPointer, HEX);
+            Serial.print(F(" &nextPattern=0x"));
+            Serial.print((uintptr_t) tNextObjectPointer->NextNeoPatternsObject, HEX);
+            Serial.print(F(" ActivePattern="));
+            Serial.print(tNextObjectPointer->ActivePattern);
+            Serial.print(F(" &ParentNeoPixel=0x"));
+            Serial.print((uintptr_t) tNextObjectPointer->ParentNeoPixelObject, HEX);
+            Serial.print(F(" tNeedShow="));
+            Serial.println(tNeedShow);
 #endif
         }
     }
@@ -329,45 +336,11 @@ void NeoPatterns::updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop(bool
 }
 
 /*
- * DEPRECATED
- */
-void NeoPatterns::updateAndShowAlsoAllPartialPatternsAndWaitForPatternsToStop() {
-    updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop();
-}
-void NeoPatterns::updateAndShowAlsoAllPartialPatternsAndWaitForPatternsToStop(uint8_t aBrightness) {
-    updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop(aBrightness);
-}
-bool NeoPatterns::updateAndShowAlsoAllPartialPatterns() {
-    return updateAndShowAlsoAllChildPatterns();
-}
-bool NeoPatterns::updateAndShowAlsoAllPartialPatterns(uint8_t aBrightness) {
-    return updateAndShowAlsoAllChildPatterns(aBrightness);
-}
-bool NeoPatterns::updateAllPartialPatterns(uint8_t aBrightness) {
-    return updateAndShowAlsoAllChildPatterns(aBrightness);
-}
-bool NeoPatterns::updateAllPartialPatterns() {
-    return updateAndShowAlsoAllChildPatterns();
-}
-void NeoPatterns::updateAndWaitForPatternToStop(uint8_t aBrightness) {
-    updateShowAndWaitForPatternToStop(aBrightness);
-}
-void NeoPatterns::updateAndWaitForPatternToStop() {
-    updateShowAndWaitForPatternToStop();
-}
-void NeoPatterns::updateAllPartialPatternsAndWaitForPatternsToStop(uint8_t aBrightness) {
-    updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop(aBrightness);
-}
-void NeoPatterns::updateAllPartialPatternsAndWaitForPatternsToStop() {
-    updateAndShowAlsoAllChildPatternsAndWaitForPatternsToStop();
-}
-
-/*
  * Checks for asynchronously calling and sets the timestamp of lastUpdate
  * The asynchronous call is detected by checking if the current pattern is not PATTERN_NONE
  */
 void NeoPatterns::showPatternInitially() {
-    if ((ActivePattern == PATTERN_NONE) || (PixelFlags & PIXEL_FLAG_SHOW_ONLY_AT_UPDATE) == 0) {
+    if ((ActivePattern == PATTERN_NONE) || !(PixelFlags & PIXEL_FLAG_SHOW_ONLY_AT_UPDATE)) {
         show();
         lastUpdate = millis(); // to schedule the next update
 #if defined(LOCAL_TRACE)
@@ -384,15 +357,35 @@ void NeoPatterns::showPatternInitially() {
 #endif
 }
 
-void NeoPatterns::stop() {
-    ActivePattern = PATTERN_NONE;
+/*
+ * End pattern and call callback
+ */
+void NeoPatterns::forceEnd() {
+    if (ActivePattern != PATTERN_NONE) {
+        TotalStepCounter = 1;
+        forceUpdate();
+    }
 }
 
+/*
+ * End pattern and do NOT call callback
+ */
+void NeoPatterns::stop() {
+    void (*tOnPatternCompleteBackup)(NeoPatterns*) = OnPatternComplete;
+    OnPatternComplete = nullptr;
+    forceEnd();
+    ActivePattern = PATTERN_NONE; // for patterns which ignore TotalStepCounter
+    OnPatternComplete = tOnPatternCompleteBackup;
+}
+
+/*
+ * Matrix patterns are stopped, but their memory is only freed by MatrixNeoPatterns::stop() or at the next start of the pattern.
+ */
 void stopAllPatterns() {
     //Walk through the NextNeoPatternsObject list
     for (NeoPatterns *tNextObjectPointer = NeoPatterns::FirstNeoPatternsObject; tNextObjectPointer != nullptr; tNextObjectPointer =
             tNextObjectPointer->NextNeoPatternsObject) {
-        tNextObjectPointer->ActivePattern = PATTERN_NONE;
+        tNextObjectPointer->stop();
     }
 }
 
@@ -418,10 +411,13 @@ void NeoPatterns::forceUpdate(uint8_t aBrightness) {
 #else
     (void) aBrightness;
 #endif
-    _update(UPDATE_AND_DRAW_NEW_PATTERN);
-    lastUpdate = millis(); // remember last time of update
+    forceUpdate();
 }
 
+/*
+ * @brief   Updates the pattern if update interval has expired.
+ * @return  Returns true if update has happened in order to give the caller a chance to manually change parameters (like color etc.)
+ */
 bool NeoPatterns::update() {
     if (ActivePattern == PATTERN_NONE) {
         return false;
@@ -436,6 +432,11 @@ bool NeoPatterns::update() {
     return false;
 }
 
+void NeoPatterns::forceUpdate() {
+    _update(UPDATE_AND_DRAW_NEW_PATTERN);
+    lastUpdate = millis(); // remember last time of update
+}
+
 /*
  * updateOrRedraw() serves to draw pattern of partial neopixels (PIXEL_FLAG_IS_PARTIAL_NEOPIXEL) without showing the result
  * or to combine a background pattern with foreground patterns which are not synchronized.
@@ -444,7 +445,7 @@ bool NeoPatterns::update() {
  *
  * Updates (and redraws) the pattern if update interval has expired. Otherwise only redraws it if aDoRedrawIfNoUpdate is true.
  *
- * @param aDoRedrawIfNoUpdate Only if true, do an redraw, if no update was scheduled. DO_REDRAW_IF_NO_UPDATE or DO_NO_REDRAW_IF_NO_UPDATE
+ * @param aDoRedrawIfNoUpdate If true, do an redraw with the new brightness, if no update was scheduled anyway. DO_REDRAW_IF_NO_UPDATE or DO_NO_REDRAW_IF_NO_UPDATE
  * @return true if update has happened to signal that a show() is required after all partial neopixels are updated.
  *              It also gives the caller a chance to manually change parameters (like color etc.).
  */
@@ -472,6 +473,7 @@ bool NeoPatterns::updateOrRedraw(bool aDoRedrawIfNoUpdate) {
 }
 
 /*
+ * @param aDoUpdate - if true do a pattern update / next step before the redraw, if false just redraw current pattern
  * @return - true if pattern has ended, false if pattern has NOT ended
  */
 bool NeoPatterns::_update(bool aDoUpdate) {
@@ -499,6 +501,11 @@ bool NeoPatterns::_update(bool aDoUpdate) {
 #if defined(ENABLE_PATTERN_PROCESS_SELECTIVE)
     case PATTERN_PROCESS_SELECTIVE:
         tPatternEnded = ProcessSelectiveColorUpdate(aDoUpdate);
+        break;
+#endif
+#if defined(ENABLE_PATTERN_EMBER)
+    case PATTERN_EMBER:
+        tPatternEnded = EmberUpdate(aDoUpdate);
         break;
 #endif
 #if defined(ENABLE_PATTERN_FIRE)
@@ -557,8 +564,7 @@ bool NeoPatterns::_update(bool aDoUpdate) {
  * @return - true if pattern has ended, false if pattern has NOT ended
  */
 bool NeoPatterns::decrementTotalStepCounter() {
-    TotalStepCounter--;
-    if (TotalStepCounter < 0) {
+    if (TotalStepCounter == 0) {
         // Safety net. The pattern has ended, but the callback has not set a new pattern
         ActivePattern = PATTERN_NONE;
 #if defined(LOCAL_INFO)
@@ -567,6 +573,8 @@ bool NeoPatterns::decrementTotalStepCounter() {
 #endif
         return true;
     }
+    // here TotalStepCounter is > 0 :-)
+    TotalStepCounter--;
     if (TotalStepCounter == 0) {
         if (OnPatternComplete != nullptr) {
             /*
@@ -591,7 +599,7 @@ bool NeoPatterns::decrementTotalStepCounter() {
 #if defined(LOCAL_DEBUG)
             printPin(&Serial);
             printPattern(&Serial);
-            Serial.println(F(": No completion callback, ActivePattern = PATTERN_NONE"));
+            Serial.println(F(": No completion callback, set ActivePattern to PATTERN_NONE"));
 #endif
             ActivePattern = PATTERN_NONE; // reset ActivePattern to enable polling for end of pattern.
         }
@@ -620,7 +628,7 @@ void NeoPatterns::setCompensatedInterval(uint16_t aIntervalToCompensate) {
     }
 }
 /*
- * Decrement TotalSteps and call callback
+ * Increment / decrement Index according to direction
  */
 void NeoPatterns::setNextIndex() {
     if (Direction == DIRECTION_UP) {
@@ -657,9 +665,8 @@ bool NeoPatterns::decrementTotalStepCounterAndSetNextIndex() {
  * Initialize for a RainbowCycle
  * First of 256 steps is last pixel = Wheel(0) = RED going up over yellow and green to BLUE or backwards if DIRECTION_DOWN
  */
-void NeoPatterns::RainbowCycleDuration(uint8_t aCompleteDurationMillis, uint8_t aDirection, uint8_t aRepetitions) {
-    RainbowCycle(aCompleteDurationMillis, aDirection, aRepetitions);
-    setCompensatedInterval(aCompleteDurationMillis / 256);
+void NeoPatterns::RainbowCycleDuration(uint16_t aCompleteDurationMillis, uint8_t aDirection, uint8_t aRepetitions) {
+    RainbowCycle(aCompleteDurationMillis / 256, aDirection, aRepetitions);
 }
 
 /*
@@ -683,6 +690,7 @@ void NeoPatterns::RainbowCycle(uint8_t aIntervalMillis, uint8_t aDirection, uint
 
 /*
  * Update the Rainbow Cycle Pattern starting with a color that is next position in wheel
+ * @param aDoUpdate - if true do a pattern update / next step before the redraw, if false just redraw current pattern
  * @return - true if pattern has ended, false if pattern has NOT ended
  */
 bool NeoPatterns::RainbowCycleUpdate(bool aDoUpdate) {
@@ -710,8 +718,9 @@ bool NeoPatterns::RainbowCycleUpdate(bool aDoUpdate) {
  *
  * Idea: length of head and random fade of wipe tail gives meteor rain
  */
-void NeoPatterns::ColorWipeDuration(color32_t aColor, uint16_t aCompleteDurationMillis, bool aDoNotClearBefore, uint8_t aDirection) {
-    ColorWipe(aColor, aCompleteDurationMillis, aDoNotClearBefore, aDirection );
+void NeoPatterns::ColorWipeDuration(color32_t aColor, uint16_t aCompleteDurationMillis, bool aDoNotClearBefore,
+        uint8_t aDirection) {
+    ColorWipe(aColor, aCompleteDurationMillis, aDoNotClearBefore, aDirection);
     setCompensatedInterval(aCompleteDurationMillis / TotalStepCounter);
 }
 void NeoPatterns::ColorWipe(color32_t aColor, uint16_t aIntervalMillis, bool aDoNotClearBefore, uint8_t aDirection) {
@@ -727,7 +736,7 @@ void NeoPatterns::ColorWipe(color32_t aColor, uint16_t aIntervalMillis, bool aDo
 
     setCompensatedInterval(aIntervalMillis);
 
-    if( !aDoNotClearBefore){
+    if (!aDoNotClearBefore) {
         clear();
     }
     ColorWipeUpdate(ONLY_REDRAW_PATTERN);
@@ -741,7 +750,7 @@ void NeoPatterns::ColorWipe(color32_t aColor, uint16_t aIntervalMillis, bool aDo
 
 /*
  * Update the Color Wipe Pattern. Fill with color.
- * @param aDoUpdate - false just redraw current pattern
+ * @param aDoUpdate - if true do a pattern update / next step before the redraw, if false just redraw current pattern
  * @return - true if pattern has ended, false if pattern has NOT ended
  */
 bool NeoPatterns::ColorWipeUpdate(bool aDoUpdate) {
@@ -753,7 +762,7 @@ bool NeoPatterns::ColorWipeUpdate(bool aDoUpdate) {
     /*
      * Refresh pattern
      */
-    for (int_fast16_t i = 0; i < (int16_t)numLEDs; i++) {
+    for (int_fast16_t i = 0; i < (int16_t) numLEDs; i++) {
         if ((Direction == DIRECTION_UP && i <= Index) || (Direction == DIRECTION_DOWN && i >= Index)) {
             setPixelColor(i, Color1);
         }
@@ -769,7 +778,6 @@ bool NeoPatterns::ColorWipeUpdate(bool aDoUpdate) {
 void NeoPatterns::Twinkle(color32_t aColorSpecial, uint8_t aAverageNumberOfActivePixel, uint16_t aIntervalMillis,
         uint16_t aRepetitions, bool aDoNotClearBefore) {
     Color1 = aColorSpecial;
-    Interval = aIntervalMillis;
     TotalStepCounter = 2 * aRepetitions;
     Index = 0;
 
@@ -778,7 +786,7 @@ void NeoPatterns::Twinkle(color32_t aColorSpecial, uint8_t aAverageNumberOfActiv
     }
     ByteValue1.AverageNumberOfActivePixel = aAverageNumberOfActivePixel;
     setCompensatedInterval(aIntervalMillis);
-    if( !aDoNotClearBefore){
+    if (!aDoNotClearBefore) {
         clear();
     }
     TwinkleUpdate(ONLY_REDRAW_PATTERN);
@@ -822,12 +830,19 @@ bool NeoPatterns::TwinkleUpdate(bool aDoUpdate) {
  * Initialize for a Fade from aColorStart to aColorEnd
  * @ param aNumberOfSteps first step is aColorStart, last step is aColorEnd
  */
-void NeoPatterns::FadeDuration(color32_t aColorStart, color32_t aColorEnd, uint16_t aNumberOfSteps, uint16_t aCompleteDurationMillis) {
-    Fade( aColorStart,  aColorEnd,  aNumberOfSteps,  aCompleteDurationMillis);
-    setCompensatedInterval(aCompleteDurationMillis/TotalStepCounter);
+void NeoPatterns::FadeDuration(color32_t aColorStart, color32_t aColorEnd, uint16_t aNumberOfSteps,
+        uint16_t aCompleteDurationMillis) {
+    Fade(aColorStart, aColorEnd, aNumberOfSteps, aCompleteDurationMillis);
+    setCompensatedInterval(aCompleteDurationMillis / TotalStepCounter);
 }
 void NeoPatterns::Fade(color32_t aColorStart, color32_t aColorEnd, uint16_t aNumberOfSteps, uint16_t aIntervalMillis) {
     setCompensatedInterval(aIntervalMillis);
+    // ByteValue1.NumberOfSteps is only 8 bit and is used as divisor in FadeUpdate()
+    if (aNumberOfSteps > UINT8_MAX) {
+        aNumberOfSteps = UINT8_MAX;
+    } else if (aNumberOfSteps == 0) {
+        aNumberOfSteps = 1;
+    }
     TotalStepCounter = aNumberOfSteps + 1; // + 1 for the last step to show BackgroundColor
     ByteValue1.NumberOfSteps = aNumberOfSteps; // original start value of aNumberOfSteps
     Color1 = aColorStart;
@@ -856,15 +871,15 @@ bool NeoPatterns::FadeUpdate(bool aDoUpdate) {
      */
 // Calculate linear interpolation between Color1 and BackgroundColor
 // Optimize order of operations to minimize truncation error
-    uint8_t tRed = ((getRedPart(Color1) * (ByteValue1.NumberOfSteps - Index)) + (getRedPart(LongValue1.Color2) * Index))
-            / ByteValue1.NumberOfSteps;
-    uint8_t tGreen = ((getGreenPart(Color1) * (ByteValue1.NumberOfSteps - Index)) + (getGreenPart(LongValue1.Color2) * Index))
-            / ByteValue1.NumberOfSteps;
-    uint8_t tBlue = ((getBluePart(Color1) * (ByteValue1.NumberOfSteps - Index)) + (getBluePart(LongValue1.Color2) * Index))
-            / ByteValue1.NumberOfSteps;
+// Use unsigned 16 bit arithmetic, since 255 * 255 overflows the signed 16 bit int of AVR
+    uint16_t tNumberOfSteps = ByteValue1.NumberOfSteps;
+    uint16_t tIndex = Index;
+    uint16_t tRemainingSteps = tNumberOfSteps - tIndex;
+    uint8_t tRed = ((getRedPart(Color1) * tRemainingSteps) + (getRedPart(LongValue1.Color2) * tIndex)) / tNumberOfSteps;
+    uint8_t tGreen = ((getGreenPart(Color1) * tRemainingSteps) + (getGreenPart(LongValue1.Color2) * tIndex)) / tNumberOfSteps;
+    uint8_t tBlue = ((getBluePart(Color1) * tRemainingSteps) + (getBluePart(LongValue1.Color2) * tIndex)) / tNumberOfSteps;
 #if defined(_SUPPORT_RGBW)
-    uint8_t tWhite = ((getWhitePart(Color1) * (ByteValue1.NumberOfSteps - Index)) + (getWhitePart(LongValue1.Color2) * Index))
-            / ByteValue1.NumberOfSteps;
+    uint8_t tWhite = ((getWhitePart(Color1) * tRemainingSteps) + (getWhitePart(LongValue1.Color2) * tIndex)) / tNumberOfSteps;
     setColor(Color(tRed, tGreen, tBlue, tWhite));
 #else
     setColor(Color(tRed, tGreen, tBlue));
@@ -886,7 +901,7 @@ void NeoPatterns::Heartbeat(color32_t aColor, uint16_t aIntervalMillis, uint16_t
     Color1 = aColor;
     setCompensatedInterval(aIntervalMillis);
     TotalStepCounter = (2 * 16 * (aRepetitions + 1)) + 1; // 2 times 16 values plus the last clear step
-    if(aDoNotClearAfter) {
+    if (aDoNotClearAfter) {
         PatternFlags = FLAG_DO_NOT_CLEAR;
         TotalStepCounter--;
     } else {
@@ -943,6 +958,7 @@ bool NeoPatterns::HeartbeatUpdate(bool aDoUpdate) {
          */
         if (TotalStepCounter == 1 && (PatternFlags & FLAG_DO_NOT_CLEAR) == 0) {
             clear(); // last pattern -> clear pattern
+            tDimmedColor = 1; // Any value != 0 to leave the loop, even if previous color was black
         } else {
             tDimmedColor = dimColorWithGamma5(Color1, Index);
             if (tDimmedColor == 0) {
@@ -970,16 +986,14 @@ bool NeoPatterns::HeartbeatUpdate(bool aDoUpdate) {
  * Code for scanner default is: pattern completely visible at start and end
  * If FLAG_SCANNER_EXT_VANISH_COMPLETE then first and last pattern are clear
  * @param   aNumberOfBouncings - 0 = no bouncing, one time pattern.
- * @param   aMode - see NeoPatterns.h line 240
- *                  FLAG_SCANNER_EXT_ROCKET, FLAG_SCANNER_EXT_CYLON, FLAG_SCANNER_EXT_VANISH_COMPLETE, FLAG_SCANNER_EXT_START_AT_BOTH_ENDS
- *                  FLAG_DO_NOT_CLEAR
+ * @param   aMode - see NeoPatterns.h  FLAG_SCANNER_EXT_ROCKET, FLAG_SCANNER_EXT_CYLON, FLAG_SCANNER_EXT_VANISH_COMPLETE,
+ *                                      FLAG_SCANNER_EXT_START_AT_BOTH_ENDS, FLAG_DO_NOT_CLEAR
  * @param   aDirection - DIRECTION_UP (default) or DIRECTION_DOWN
  */
-void NeoPatterns::ScannerExtendedDuration(color32_t aColor, uint8_t aLength, uint16_t aCompleteDurationMillis, uint16_t aNumberOfBouncings,
-        uint8_t aMode, uint8_t aDirection) {
+void NeoPatterns::ScannerExtendedDuration(color32_t aColor, uint8_t aLength, uint16_t aCompleteDurationMillis,
+        uint16_t aNumberOfBouncings, uint8_t aMode, uint8_t aDirection) {
     ScannerExtended(aColor, aLength, aCompleteDurationMillis, aNumberOfBouncings, aMode, aDirection);
     setCompensatedInterval(aCompleteDurationMillis / TotalStepCounter);
-
 }
 void NeoPatterns::ScannerExtended(color32_t aColor, uint8_t aLength, uint16_t aIntervalMillis, uint16_t aNumberOfBouncings,
         uint8_t aMode, uint8_t aDirection) {
@@ -991,6 +1005,9 @@ void NeoPatterns::ScannerExtended(color32_t aColor, uint8_t aLength, uint16_t aI
     ByteValue1.PatternLength = aLength;
     PatternFlags = aMode;
     Direction = aDirection & DIRECTION_UP_DOWN_MASK;
+    if (aLength > numLEDs) {
+        aLength = numLEDs;
+    }
     TotalStepCounter = numLEDs - aLength; // pattern is completely visible at start and end
     Index = aLength - 1; // start position pattern is completely visible at start
 
@@ -1037,6 +1054,7 @@ void NeoPatterns::ScannerExtended(color32_t aColor, uint8_t aLength, uint16_t aI
 }
 
 /*
+ * @param aDoUpdate - if true do a pattern update / next step before the redraw, if false just redraw current pattern
  * @return - true if pattern has ended, false if pattern has NOT ended
  */
 bool NeoPatterns::ScannerExtendedUpdate(bool aDoUpdate) {
@@ -1051,13 +1069,13 @@ bool NeoPatterns::ScannerExtendedUpdate(bool aDoUpdate) {
         if (tNumberOfBouncings > 0) {
             if (Direction == DIRECTION_UP) {
                 // show pattern for index == numLEDs-1 still in old direction!
-                if (Index == (int16_t)numLEDs) {
+                if (Index == (int16_t) numLEDs) {
                     Index -= 2;
                     Direction = DIRECTION_DOWN;
                     tNumberOfBouncings--;
                 }
                 if (PatternFlags & FLAG_SCANNER_EXT_CYLON) {
-                    if (Index + ByteValue1.PatternLength == (int16_t)numLEDs + 1) {
+                    if (Index + ByteValue1.PatternLength == (int16_t) numLEDs + 1) {
                         Index -= 2;
                         Direction = DIRECTION_DOWN;
                         tNumberOfBouncings--;
@@ -1170,7 +1188,8 @@ bool NeoPatterns::ScannerExtendedUpdate(bool aDoUpdate) {
                  * Check if both pattern are not at the middle of the strip i.e. they touch each other
                  * Since we have integer comparison we must use (numLEDs - 1) / 2) as limit to be valid for odd numLEDs
                  */
-                if ((Index - (tPatternIndex / 2) <= (int16_t)((numLEDs - 1) / 2)) || (Index - tPatternIndex) >= (int16_t)(numLEDs / 2)) {
+                if ((Index - (tPatternIndex / 2) <= (int16_t) ((numLEDs - 1) / 2))
+                        || (Index - tPatternIndex) >= (int16_t) (numLEDs / 2)) {
                     setPixelColor((numLEDs - 1) - (Index - tPatternIndex), COLOR32_BLACK);
                     setPixelColor(Index - tPatternIndex, COLOR32_BLACK);
                 }
@@ -1184,7 +1203,8 @@ bool NeoPatterns::ScannerExtendedUpdate(bool aDoUpdate) {
              */
             if (PatternFlags & FLAG_SCANNER_EXT_START_AT_BOTH_ENDS) {
                 // Since we have integer comparison we must use (numLEDs - 1) / 2) as limit to be valid for odd numLEDs
-                if ((Index + (tPatternIndex / 2) >= (int16_t)(numLEDs / 2)) || (Index + tPatternIndex) <= (int16_t)((numLEDs - 1) / 2)) {
+                if ((Index + (tPatternIndex / 2) >= (int16_t) (numLEDs / 2))
+                        || (Index + tPatternIndex) <= (int16_t) ((numLEDs - 1) / 2)) {
                     setPixelColor((numLEDs - 1) - (Index + tPatternIndex), COLOR32_BLACK);
                     setPixelColor(Index + tPatternIndex, COLOR32_BLACK);
                 }
@@ -1261,6 +1281,7 @@ void NeoPatterns::Stripes(color32_t aColor1, uint8_t aLength1, color32_t aColor2
 }
 
 /*
+ * @param aDoUpdate - if true do a pattern update / next step before the redraw, if false just redraw current pattern
  * @return - true if pattern has ended, false if pattern has NOT ended
  */
 bool NeoPatterns::StripesUpdate(bool aDoUpdate) {
@@ -1320,8 +1341,11 @@ void NeoPatterns::Flash(color32_t aColor1, uint16_t aIntervalMillisColor1, color
     LongValue2.Intervals.Interval2 = aIntervalMillisColor2;
     TotalStepCounter = aRepetitions * 2;
     Index = TotalStepCounter; // index is even
+    // Always set PatternFlags, otherwise a FLAG_END_WITH_BLACK bit from a previous pattern (e.g. BouncingBall loss value) is evaluated
     if (doEndWithBlack) {
         PatternFlags = FLAG_END_WITH_BLACK;
+    } else {
+        PatternFlags = 0;
     }
 
     FlashUpdate(ONLY_REDRAW_PATTERN); // This sets Interval
@@ -1451,7 +1475,7 @@ bool NeoPatterns::BouncingBallUpdate(bool aDoUpdate) {
                 /*
                  * Compute loss from length of pattern, not from index
                  */
-                LongValue2.TopPixelIndex = ((LongValue2.TopPixelIndex + 1.0) * (100 - PatternFlags) /*aPercentageOfLossAtBounce*/
+                LongValue2.TopPixelIndex = ((LongValue2.TopPixelIndex + 1.0) * (100 - (int8_t) PatternFlags) /*aPercentageOfLossAtBounce is int8_t*/
                 / 100.0) - 1.0;
                 ByteValue1.IndexOfTopPixel = LongValue2.TopPixelIndex; // integer value of TopPixelIndex
                 if (ByteValue1.IndexOfTopPixel < 1) {
@@ -1482,6 +1506,255 @@ bool NeoPatterns::BouncingBallUpdate(bool aDoUpdate) {
 }
 #endif // defined(ENABLE_PATTERN_BOUNCING_BALL)
 
+#if defined(ENABLE_PATTERN_EMBER)
+#if !defined(EMBER_EFFECTS_HIGH_LOW_SPOTS_DELTA_MIN_NUMBER)
+#define EMBER_EFFECTS_HIGH_LOW_SPOTS_DELTA_MIN_NUMBER   1 // 1 -> at least 1 pixel is used for high / low spots
+#endif
+#if !defined(EMBER_EFFECTS_HIGH_LOW_SPOTS_DELTA_MAX_PROBABILITY_QUOTIENT)
+#define EMBER_EFFECTS_HIGH_LOW_SPOTS_DELTA_MAX_PROBABILITY_QUOTIENT   4 // 4 -> maximum of 1/4 of the pixels are used for high / low spots
+#endif
+#if !defined(EMBER_EFFECTS_MIN_STEPS)
+#define EMBER_EFFECTS_MIN_STEPS     20 // minimum steps of one ember effect.
+#endif
+#if !defined(EMBER_EFFECTS_MAX_STEPS)
+#define EMBER_EFFECTS_MAX_STEPS     60 // maximum steps of one ember effect. Time is random(MIN_STEPS, MaxSteps + 1) * Interval
+#endif
+// For convenience
+const char sString_RandomTemperature[] PROGMEM = "Random temperature";
+const char sString_RandomSomeDarker[] PROGMEM = "Random and some darker";
+const char sString_RandomSomeBrighter[] PROGMEM = "Random and some brighter";
+const char sString_RandomSomeDarkerBrighter[] PROGMEM = "Random and some darker or brighter";
+
+void NeoPatterns::EmberDealloc() {
+// just to be sure
+    if (Pointer1.PixelStartHeatArrayPtr) {
+        free(Pointer1.PixelStartHeatArrayPtr);
+    }
+    Pointer1.PixelStartHeatArrayPtr = nullptr;
+
+    if (LongValue2.Pointers.PixelTargetHeatArrayPtr) {
+        free(LongValue2.Pointers.PixelTargetHeatArrayPtr);
+    }
+    LongValue2.Pointers.PixelTargetHeatArrayPtr = nullptr;
+
+    if (LongValue2.Pointers.PixelHeatArrayPtr) {
+        free(LongValue2.Pointers.PixelHeatArrayPtr);
+    }
+    LongValue2.Pointers.PixelHeatArrayPtr = nullptr;
+}
+
+/**
+ * Ember always start with heat 0!
+ * Number of steps for one ember period is always random value from EMBER_EFFECTS_MIN_STEPS to EMBER_EFFECTS_MAX_STEPS.
+ * @param aBaseHeat     - The average heat for random heat distribution
+ * @param aDeltaHeat    - Delta for random heat distribution
+ * @param aDeltaFactorTimes4ForSpots - Factor for Delta for spots / 4, i.e. 6 for spots apply delta * 1.5 (6/4) instead of delta
+ * @param aEmberMode    - One of EMBER_MODE_RANDOM, EMBER_MODE_RANDOM_SOME_DARKER, EMBER_MODE_RANDOM_SOME_BRIGHTER or EMBER_MODE_RANDOM_SOME_DARKER_AND_BRIGHTER
+ * @param aIntervalMillis - Values around 40 makes sense
+ * @param aRepetitions  - 0 means forever
+ */
+void NeoPatterns::Ember(uint8_t aBaseHeat, uint8_t aDeltaHeat, uint8_t aDeltaFactorTimes4ForSpots, uint8_t aEmberMode,
+        uint16_t aIntervalMillis, uint16_t aRepetitions) {
+
+    if (numPixels() < 4 || numPixels() > __UINT8_MAX__) {
+#if defined(LOCAL_INFO)
+        printPin(&Serial);
+        Serial.println(F("Ember: numPixels less than 4 or bigger than 255"));
+#endif
+        Delay(300); // skip the pattern, the completion handler is called after the delay
+        return; // makes no sense (for me) and leads to overflow or division by 0 in implementation
+    }
+
+    if (ActivePattern == PATTERN_EMBER) {
+        EmberDealloc(); // just in case
+    }
+    LongValue2.Pointers.PixelHeatArrayPtr = (uint8_t*) malloc(numPixels()); // Current Heat
+    LongValue2.Pointers.PixelTargetHeatArrayPtr = (uint8_t*) calloc(numPixels(), 1); // End Heat is copied to start heat at EmberNewTargetHeat()
+    Pointer1.PixelStartHeatArrayPtr = (uint8_t*) malloc(numPixels()); // Start Heat
+    if (Pointer1.PixelStartHeatArrayPtr == nullptr) {
+#if defined(LOCAL_INFO)
+        printPin(&Serial);
+        Serial.println(F("Ember: not enough heap available"));
+#endif
+        EmberDealloc();
+        Delay(500); // no memory -> skip the pattern, the completion handler is called after the delay
+        return;
+    }
+
+    Color1 = aBaseHeat;
+    ByteValue2.DeltaHeat = aDeltaHeat;
+    LongValue1.DeltaFactorTimes4ForSpots = aDeltaFactorTimes4ForSpots;
+
+    Direction = DIRECTION_UP;
+    PatternFlags = aEmberMode;
+    Interval = aIntervalMillis;
+
+    if (aRepetitions != 0) {
+        aRepetitions++;
+    }
+    Repetitions = aRepetitions;
+    EmberNewTargetHeat(); // sets Index = 0;
+
+    EmberUpdate(ONLY_REDRAW_PATTERN); // generate dark start pattern and random target pattern
+    showPatternInitially();
+    // must be after showPatternInitially(), since it requires the old value do detect asynchronous calling
+    ActivePattern = PATTERN_EMBER;
+#if defined(LOCAL_DEBUG)
+    printInfo(&Serial, true);
+#endif
+}
+
+/*
+ * Used to modify embers while running
+ * This values are only evaluated at EmberNewTargetHeat() except aIntervalMillis, which is evaluated at next update
+ */
+void NeoPatterns::EmberSetValues(uint8_t aBaseHeat, uint8_t aDeltaHeat, uint8_t aDeltaFactorTimes4ForSpots, uint8_t aEmberMode,
+        uint16_t aIntervalMillis) {
+    Color1 = aBaseHeat;
+    ByteValue2.DeltaHeat = aDeltaHeat;
+    LongValue1.DeltaFactorTimes4ForSpots = aDeltaFactorTimes4ForSpots;
+    PatternFlags = aEmberMode;
+    Interval = aIntervalMillis;
+}
+
+/**
+ * @param aDeltaMode  - One of EMBER_MODE_RANDOM, EMBER_MODE_RANDOM_SOME_DARKER, EMBER_MODE_RANDOM_SOME_BRIGHTER or EMBER_MODE_RANDOM_SOME_DARKER_AND_BRIGHTER
+ */
+void NeoPatterns::EmberSetRandomHeat(uint16_t aPixelIndex, uint8_t aBaseHeat, uint8_t aDeltaHeat, uint8_t aDeltaMode) {
+    int16_t tMinHeat = aBaseHeat;
+    uint16_t tMaxHeat = aBaseHeat;
+
+    if (aDeltaMode & EMBER_MODE_RANDOM_SOME_DARKER) {
+        tMinHeat = aBaseHeat - aDeltaHeat;
+        if (tMinHeat < 0) {
+            tMinHeat = 0;
+        }
+    }
+
+    if (aDeltaMode & EMBER_MODE_RANDOM_SOME_BRIGHTER) {
+        tMaxHeat = aBaseHeat + aDeltaHeat;
+    }
+    if (tMaxHeat > __UINT8_MAX__ - 1) {
+        tMaxHeat = __UINT8_MAX__ - 1;
+    }
+    (LongValue2.Pointers.PixelTargetHeatArrayPtr)[aPixelIndex] = random8(tMinHeat, tMaxHeat + 1);
+}
+
+/*
+ * Start a new sequence
+ * Copy old end value to new start, get new end value and set number of steps for transition
+ */
+void NeoPatterns::EmberNewTargetHeat() {
+    memcpy(Pointer1.PixelStartHeatArrayPtr, LongValue2.Pointers.PixelTargetHeatArrayPtr, numPixels());
+
+// Set all to random values around base heat
+    for (uint8_t i = 0; i < numPixels(); i++) {
+        EmberSetRandomHeat(i, Color1, ByteValue2.DeltaHeat, EMBER_MODE_RANDOM_SOME_DARKER_AND_BRIGHTER);
+    }
+
+    /*
+     * If requested by mode, change some spots with greater delta
+     */
+    if (PatternFlags != EMBER_MODE_RANDOM) {
+        // A few LEDs (1 to 1/4 numPixels) a bit randomly darker or brighter by delta increased by DeltaFactorTimes4ForSpots
+        uint8_t tNumberOfChangesInStrip = random8(EMBER_EFFECTS_HIGH_LOW_SPOTS_DELTA_MIN_NUMBER,
+                numPixels() / EMBER_EFFECTS_HIGH_LOW_SPOTS_DELTA_MAX_PROBABILITY_QUOTIENT);
+        uint16_t tSpotDelta = ((uint16_t) ByteValue2.DeltaHeat * LongValue1.DeltaFactorTimes4ForSpots) / 4;
+        if (tSpotDelta > __UINT8_MAX__) {
+            tSpotDelta = __UINT8_MAX__;
+        }
+        for (uint8_t i = 0; i < tNumberOfChangesInStrip; i++) {
+            EmberSetRandomHeat(random8(numPixels()), Color1, tSpotDelta, PatternFlags);
+        }
+    }
+
+    // start new cycle
+    ByteValue1.NumberOfSteps = random8(EMBER_EFFECTS_MIN_STEPS, EMBER_EFFECTS_MAX_STEPS + 1);
+    Index = 0;
+    TotalStepCounter = __UINT16_MAX__;
+}
+
+/*
+ * Compute new current value between start and end values, depending on index / NumberOfSteps
+ * Computing time is about 250 us for 7 pixel, 450 us for 15 pixel
+ * @param aDoUpdate - if true do a pattern update / next step before the redraw, if false just redraw current pattern
+ * @return - true if pattern has ended, false if pattern has NOT ended
+ */
+bool NeoPatterns::EmberUpdate(bool aDoUpdate) {
+    if (aDoUpdate) {
+        setNextIndex();
+        if (Index > ByteValue1.NumberOfSteps || TotalStepCounter == 1) { // || TotalStepCounter == 1 to implement the forceEnd functionality
+        /*
+         * Ember cycle was complete at last update or forceEnd() was called
+         * Check for repetitions
+         */
+            if (Repetitions != 0) {
+                // not infinite here
+                Repetitions--;
+                if (Repetitions == 0) {
+                    TotalStepCounter = 1; // force end
+                }
+            }
+
+            // Check for end after last repetition or forceEnd() call
+            if (TotalStepCounter == 1) {
+                /*
+                 * End here. We must free the memory before decrementTotalStepCounter(), because the pointer may be overwritten by the next pattern
+                 */
+                EmberDealloc();
+                decrementTotalStepCounter(); // To call the callback
+                return true;
+            }
+            /*
+             * Start a new sequence
+             */
+            EmberNewTargetHeat();
+#if defined(LOCAL_TRACE)
+            Serial.print(F("NewTargetHeat: Index="));
+            Serial.println(Index);
+#endif
+        }
+    }
+
+    /*
+     * Refresh pattern
+     * Compute new current value between start and end values, depending on index / PatternLength
+     */
+    uint8_t *tCurrentHeatPtr = LongValue2.Pointers.PixelHeatArrayPtr;
+    uint8_t *tStartHeatPtr = Pointer1.PixelStartHeatArrayPtr;
+    uint8_t *tEndHeatPtr = LongValue2.Pointers.PixelTargetHeatArrayPtr;
+
+#if defined(LOCAL_TRACE)
+        Serial.print(F("Delta="));
+#endif
+    for (uint8_t i = 0; i < numPixels(); i++) {
+        // If count is 0 we get StartHeat, if count is NumberOfSteps, we get EndHeat
+#if defined(LOCAL_TRACE)
+    int16_t tFullDelta = *tEndHeatPtr - *tStartHeatPtr;
+    Serial.print(tFullDelta); // print total delta
+    Serial.print('|');
+#endif
+        int16_t tDelta = (((int16_t) (*tEndHeatPtr - *tStartHeatPtr)) * (int16_t) Index) / ByteValue1.NumberOfSteps;
+#if defined(LOCAL_TRACE)
+    Serial.print(tDelta); // print computed delta
+    Serial.print(',');
+#endif
+        *tCurrentHeatPtr = *tStartHeatPtr + tDelta;
+        tCurrentHeatPtr++;
+        tStartHeatPtr++;
+        tEndHeatPtr++;
+    }
+#if defined(LOCAL_TRACE)
+//    Serial.println();
+Serial.print(F("Current="));
+printHeat(&Serial);
+#endif
+    convertHeatToColorSimple();
+    show();
+    return false;
+}
+#endif // #if defined(ENABLE_PATTERN_EMBER)
+
 #if defined(ENABLE_PATTERN_FIRE)
 /********************************************************
  * The original Fire code is from: Fire2012 by Mark Kriegsman, July 2012
@@ -1499,18 +1772,37 @@ bool NeoPatterns::BouncingBallUpdate(bool aDoUpdate) {
 // Default 120, suggested range 60-200.
 #define SPARKING 120
 
+void NeoPatterns::FireDealloc() {
+    if (LongValue2.Pointers.PixelHeatArrayPtr != nullptr) {
+        free(LongValue2.Pointers.PixelHeatArrayPtr);
+        LongValue2.Pointers.PixelHeatArrayPtr = nullptr; // avoid dangling pointer
+    }
+}
+
 // initialize for fire -> set all to zero
 /*
  * @param aDirection if not DIRECTION_UP show pattern bottom up
  */
 void NeoPatterns::Fire(uint16_t aNumberOfSteps, uint16_t aIntervalMillis, uint8_t aDirection) {
+
+    if (ActivePattern == PATTERN_FIRE) {
+        FireDealloc(); // just in case
+    }
+    LongValue2.Pointers.PixelHeatArrayPtr = (uint8_t*) calloc(numLEDs, 1);
+    if (LongValue2.Pointers.PixelHeatArrayPtr == nullptr) {
+#if defined(LOCAL_INFO)
+        printPin(&Serial);
+        Serial.println(F("Fire: not enough heap available"));
+#endif
+        Delay(500); // no memory -> skip the pattern, the completion handler is called after the delay
+        return;
+    }
+
     Interval = aIntervalMillis;
     Direction = aDirection;
     Index = 0;
     TotalStepCounter = aNumberOfSteps + 1;  // + 1 step for the last pattern to show
     clear();
-
-    LongValue1.PixelHeatArrayPtr = (uint8_t*) calloc(numLEDs, 1);
 
     FireUpdate(ONLY_REDRAW_PATTERN);
     showPatternInitially();
@@ -1525,14 +1817,12 @@ void NeoPatterns::Fire(uint16_t aNumberOfSteps, uint16_t aIntervalMillis, uint8_
 bool NeoPatterns::FireUpdate(bool aDoUpdate) {
 
 // map heap space to heat array
-    uint8_t *heat = LongValue1.PixelHeatArrayPtr;
+    uint8_t *heat = LongValue2.Pointers.PixelHeatArrayPtr;
 
     if (aDoUpdate) {
         if (TotalStepCounter == 1) {
             // we must free the memory before decrementTotalStepCounter(), because the pointer may be overwritten by the next pattern
-            if (LongValue1.PixelHeatArrayPtr != nullptr) {
-                free(LongValue1.PixelHeatArrayPtr);
-            }
+            FireDealloc();
         }
         if (decrementTotalStepCounter()) {
             return true;
@@ -1555,16 +1845,16 @@ bool NeoPatterns::FireUpdate(bool aDoUpdate) {
         for (uint_fast16_t k = numLEDs - 1; k >= 2; k--) {
             heat[k] = (heat[k - 1] + heat[k - 2] + heat[k - 2]) / 3;
         }
-        LongUnion tRandom; // usage of Long union saves 20 bytes and is way faster
-        tRandom.Long = random();
 
 // Step 3.  Randomly ignite one new 'spark' of heat near the bottom
-        if (tRandom.UBytes[0] < SPARKING) {
-            uint8_t y = tRandom.UBytes[1] % (numLEDs / 4);
-            uint8_t tNewHeat = ((tRandom.UBytes[2] * (256 - 160)) >> 8) + 160; // random(160, 256); fastest version
-//            uint8_t tNewHeat = (tRandom.UBytes[2] % ((uint8_t)(255-160))) + 160; // random(160, 255); uint8_t is required here :-(
-//            uint8_t tNewHeat = (tRandom.UBytes[2] % 95) + 160; // random(160, 255);
-            if (heat[y] + tNewHeat < heat[y]) {
+        if (random8(255) < SPARKING) {
+            uint16_t tSparkRange = numLEDs / 4;
+            if (tSparkRange == 0) {
+                tSparkRange = 1; // avoid modulo by zero for strips with less than 4 pixel
+            }
+            uint8_t y = random8(255) % tSparkRange;
+            uint8_t tNewHeat = random8(160, 255);
+            if (heat[y] + tNewHeat > UINT8_MAX) { // operands are promoted to int, so an overflow can be detected this way
                 heat[y] = UINT8_MAX;
             } else {
                 heat[y] += tNewHeat;
@@ -1665,18 +1955,18 @@ uint32_t NeoPatterns::HeatColorGamma5(uint8_t aTemperature) {
  * Convert an uint8_t array of numLEDs heat entries to color values and store them in the NeoPattern object
  */
 void NeoPatterns::convertHeatToColorSimple() {
-    uint8_t *tHeatGraphPtr = LongValue1.PixelHeatArrayPtr;
+    uint8_t *tHeatGraphPtr = LongValue2.Pointers.PixelHeatArrayPtr;
 
-    for (uint_fast8_t i = 0; i < numLEDs; i++) {
+    for (uint_fast16_t i = 0; i < numLEDs; i++) {
         // version with brightness
         Adafruit_NeoPixel::setPixelColor(i, NeoPatterns::HeatColorSimple(*tHeatGraphPtr++));
     }
 }
 
 void NeoPatterns::convertHeatToColor() {
-    uint8_t *tHeatGraphPtr = LongValue1.PixelHeatArrayPtr;
+    uint8_t *tHeatGraphPtr = LongValue2.Pointers.PixelHeatArrayPtr;
 
-    for (uint_fast8_t i = 0; i < numLEDs; i++) {
+    for (uint_fast16_t i = 0; i < numLEDs; i++) {
         // version with brightness
         Adafruit_NeoPixel::setPixelColor(i, NeoPatterns::HeatColor(*tHeatGraphPtr++));
     }
@@ -1685,7 +1975,7 @@ void NeoPatterns::convertHeatToColor() {
  * Display all heat values from 1 to 0xFF on a strip
  */
 void NeoPatterns::showAllHeatSimple() {
-    for (uint_fast8_t i = 0; i < numLEDs; i++) {
+    for (uint_fast16_t i = 0; i < numLEDs; i++) {
         uint8_t tHeatValue = (i + 1) * (0x100 / numLEDs);
 //        Serial.println(tHeatValue);
         setPixelColor(i, NeoPatterns::HeatColorSimple(tHeatValue));
@@ -1694,7 +1984,7 @@ void NeoPatterns::showAllHeatSimple() {
 }
 
 void NeoPatterns::showAllHeat() {
-    for (uint_fast8_t i = 0; i < numLEDs; i++) {
+    for (uint_fast16_t i = 0; i < numLEDs; i++) {
         uint8_t tHeatValue = (i + 1) * (0x100 / numLEDs);
 //        Serial.println(tHeatValue);
         setPixelColor(i, NeoPatterns::HeatColor(tHeatValue));
@@ -1707,9 +1997,9 @@ void NeoPatterns::showAllHeat() {
  * Used for debugging
  */
 void NeoPatterns::printHeat(Print *aSerial) {
-    uint8_t *tHeatArrayPtr = LongValue1.PixelHeatArrayPtr;
+    uint8_t *tHeatArrayPtr = LongValue2.Pointers.PixelHeatArrayPtr;
 
-    for (uint_fast8_t i = 0; i < numLEDs; i++) {
+    for (uint_fast16_t i = 0; i < numLEDs; i++) {
         aSerial->print(*tHeatArrayPtr);
         aSerial->print(',');
         tHeatArrayPtr++;
@@ -1722,7 +2012,7 @@ void NeoPatterns::printHeat(Print *aSerial) {
  * Used for debugging
  */
 void NeoPatterns::printHeat(Print *aSerial, uint8_t *aHeatArrayPtr) {
-    for (uint_fast8_t i = 0; i < numLEDs; i++) {
+    for (uint_fast16_t i = 0; i < numLEDs; i++) {
         aSerial->print(*aHeatArrayPtr);
         aSerial->print(',');
         aHeatArrayPtr++;
@@ -1773,9 +2063,11 @@ void NeoPatterns::ProcessSelectiveColor(color32_t aColorForSelection, color32_t 
 
 bool NeoPatterns::ProcessSelectiveColorUpdate(bool aDoUpdate) {
     if (aDoUpdate) {
-        if (decrementTotalStepCounter()) {
-            // store last color
+        if (TotalStepCounter == 1) {
+            // store last color. Must be before decrementTotalStepCounter(), because the callback may start a new pattern
             LongValue1.Color2 = LongValue2.ColorTmp;
+        }
+        if (decrementTotalStepCounter()) {
             return true;
         }
         ProcessSelectiveColorForAllPixel();
@@ -1803,17 +2095,26 @@ void NeoPatterns::ProcessSelectiveColorForAllPixel() {
 /***********************************************************
  * Sample processing functions for ProcessSelectiveColor()
  ***********************************************************/
+/*
+ * Fades from Color1 to LongValue1.Color2
+ * LongValue1.Color2 must be set before calling ProcessSelectiveColor()
+ */
 color32_t FadeColor(NeoPatterns *aNeoPatternsPtr) {
+// TotalStepCounter is decremented and Index is incremented at each step, so their sum is the constant number of steps
+    uint16_t tTotalSteps = aNeoPatternsPtr->TotalStepCounter + aNeoPatternsPtr->Index; // must be before Index++
+    if (tTotalSteps == 0) {
+        tTotalSteps = 1; // avoid division by zero
+    }
     aNeoPatternsPtr->Index++;
-    uint16_t tIndex = aNeoPatternsPtr->Index;
-    uint16_t tTotalSteps = aNeoPatternsPtr->TotalStepCounter;
+    uint32_t tIndex = aNeoPatternsPtr->Index; // 32 bit, since 255 * steps overflows 16 bit for more than 257 steps
+    uint32_t tRemainingSteps = tTotalSteps - tIndex;
     color32_t tColor1 = aNeoPatternsPtr->Color1;
     color32_t tColor2 = aNeoPatternsPtr->LongValue1.Color2;
-    uint8_t tRed = ((getRedPart(tColor1) * (tTotalSteps - tIndex)) + (getRedPart(tColor2) * tIndex)) / tTotalSteps;
-    uint8_t tGreen = ((getGreenPart(tColor1) * (tTotalSteps - tIndex)) + (getGreenPart(tColor2) * tIndex)) / tTotalSteps;
-    uint8_t tBlue = ((getBluePart(tColor1) * (tTotalSteps - tIndex)) + (getBluePart(tColor2) * tIndex)) / tTotalSteps;
+    uint8_t tRed = ((getRedPart(tColor1) * tRemainingSteps) + (getRedPart(tColor2) * tIndex)) / tTotalSteps;
+    uint8_t tGreen = ((getGreenPart(tColor1) * tRemainingSteps) + (getGreenPart(tColor2) * tIndex)) / tTotalSteps;
+    uint8_t tBlue = ((getBluePart(tColor1) * tRemainingSteps) + (getBluePart(tColor2) * tIndex)) / tTotalSteps;
 #if defined(_SUPPORT_RGBW)
-    uint8_t tWhite = ((getWhitePart(tColor1) * (tTotalSteps - tIndex)) + (getWhitePart(tColor2) * tIndex)) / tTotalSteps;
+    uint8_t tWhite = ((getWhitePart(tColor1) * tRemainingSteps) + (getWhitePart(tColor2) * tIndex)) / tTotalSteps;
     return Adafruit_NeoPixel::Color(tRed, tGreen, tBlue, tWhite);
 #else
     return Adafruit_NeoPixel::Color(tRed, tGreen, tBlue);
@@ -1844,11 +2145,12 @@ color32_t DimColor(NeoPatterns *aNeoPatternsPtr) {
  */
 color32_t BrightenColor(NeoPatterns *aNeoPatternsPtr) {
     color32_t tColor = aNeoPatternsPtr->LongValue2.ColorTmp;
-    uint8_t tRed = getRedPart(tColor) << 1;
-    uint8_t tGreen = getGreenPart(tColor) << 1;
-    uint8_t tBlue = getBluePart(tColor) << 1;
+// Clip at MAX_BRIGHTNESS, otherwise e.g. 0x80 << 1 gives 0x00 i.e. bright gets black
+    uint8_t tRed = (getRedPart(tColor) >= 0x80) ? MAX_BRIGHTNESS : getRedPart(tColor) << 1;
+    uint8_t tGreen = (getGreenPart(tColor) >= 0x80) ? MAX_BRIGHTNESS : getGreenPart(tColor) << 1;
+    uint8_t tBlue = (getBluePart(tColor) >= 0x80) ? MAX_BRIGHTNESS : getBluePart(tColor) << 1;
 #if defined(_SUPPORT_RGBW)
-    uint8_t tWhite = getWhitePart(tColor) << 1;
+    uint8_t tWhite = (getWhitePart(tColor) >= 0x80) ? MAX_BRIGHTNESS : getWhitePart(tColor) << 1;
     return Adafruit_NeoPixel::Color(tRed, tGreen, tBlue, tWhite);
 #else
 // call to function saves 22 byte program memory
@@ -1880,10 +2182,10 @@ void NeoPatterns::getPatternName(uint8_t aPatternNumber, char *aBuffer, uint8_t 
 void NeoPatterns::printPatternName(Print *aSerial, uint8_t aPatternNumber) {
 #if defined(__AVR__)
     const char *aNameArrayPointerPGM = (char*) pgm_read_word(&PatternNamesArray[aPatternNumber]);
-#if defined(LOCAL_TRACE)
-    Serial.print(F("aNameArrayPointerPGM=0x"));
-    Serial.println((unsigned int) aNameArrayPointerPGM, HEX);
-#endif
+#  if defined(LOCAL_TRACE)
+//    Serial.print(F("aNameArrayPointerPGM=0x"));
+//    Serial.println((unsigned int) aNameArrayPointerPGM, HEX);
+#  endif
     aSerial->print((const __FlashStringHelper*) aNameArrayPointerPGM);
 #else
     aSerial->print(PatternNamesArray[aPatternNumber]);
@@ -1901,15 +2203,13 @@ void NeoPatterns::printPattern(Print *aSerial) {
     printPatternName(aSerial, ActivePattern);
     aSerial->print(' ');
 }
-
 void NeoPatterns::printlnPattern(Print *aSerial) {
     aSerial->print(F("Pattern="));
     printPatternName(aSerial, ActivePattern);
     aSerial->println();
 }
-
 void NeoPatterns::printInfo(Print *aSerial, bool aFullInfo) {
-    static int16_t sLastTotalStepCounter;
+    static uint16_t sLastTotalStepCounter;
 
     NeoPixel::printInfo(aSerial);
 
@@ -1919,12 +2219,14 @@ void NeoPatterns::printInfo(Print *aSerial, bool aFullInfo) {
     if (TotalStepCounter != sLastTotalStepCounter || aFullInfo) {
         sLastTotalStepCounter = TotalStepCounter;
 
-        aSerial->print(F(" TotalSteps="));
+        aSerial->print(F("- TotalSteps="));
         aSerial->print(TotalStepCounter);
         aSerial->print(F(" Index="));
         aSerial->print((int16_t) Index);
         aSerial->print(F(" Direction="));
         aSerial->print(Direction);
+        aSerial->print(F(" ByteValue1="));
+        aSerial->print(ByteValue1.PatternLength);
         aSerial->print(F(" Repetitions="));
         aSerial->print(Repetitions);
         aSerial->print(F(" lastUpdate="));
@@ -1933,7 +2235,7 @@ void NeoPatterns::printInfo(Print *aSerial, bool aFullInfo) {
         aSerial->println(uint8_t(Brightness));
     }
     if (aFullInfo) {
-        aSerial->print(F("ActivePattern="));
+        aSerial->print(F("- ActivePattern="));
         printPatternName(aSerial, ActivePattern);
         aSerial->print('|');
         aSerial->print(ActivePattern);
@@ -1942,13 +2244,13 @@ void NeoPatterns::printInfo(Print *aSerial, bool aFullInfo) {
         aSerial->print(F(" Color1=0x"));
         aSerial->print(Color1, HEX);
         aSerial->print(F(" LongValue1=0x"));
-        aSerial->print(LongValue1.LongValue, HEX);
+        aSerial->print(LongValue1.LongUnion1.ULong, HEX);
         aSerial->print('|');
-        aSerial->print(LongValue1.LongValue);
+        aSerial->print(LongValue1.LongUnion1.ULong);
         aSerial->print(F(" LongValue2=0x"));
-        aSerial->print(LongValue2.LongValue2, HEX);
+        aSerial->print(LongValue2.LongUnion1.ULong, HEX);
         aSerial->print('|');
-        aSerial->print(LongValue2.LongValue2);
+        aSerial->print(LongValue2.LongUnion1.ULong);
         aSerial->print(F(" PatternFlags=0x"));
         aSerial->print(PatternFlags, HEX);
         aSerial->print(F(" &NeoPatterns=0x"));
@@ -2019,7 +2321,7 @@ void multipleFallingStarsCompleteHandler(NeoPatterns *aLedsPtr) {
         if (aLedsPtr->NextOnPatternCompleteHandler == ENDLESS_HANDLER_POINTER) {
             // do it forever but with random delay
             aLedsPtr->Repetitions = 2; // set to even;
-            aLedsPtr->Delay(random(tScannerIntervalMillis * 10, tScannerIntervalMillis * 1000));
+            aLedsPtr->Delay(random(tScannerIntervalMillis * 10L, tScannerIntervalMillis * 1000L)); // L to avoid 16 bit int overflow on AVR
         } else {
             aLedsPtr->OnPatternComplete = aLedsPtr->NextOnPatternCompleteHandler;
             aLedsPtr->Delay(tScannerIntervalMillis * 2); // after delay NextOnPatternCompleteHandler is called
@@ -2068,14 +2370,12 @@ const char* DirectionToString(uint8_t aDirection) {
 #if defined(ENABLE_PATTERN_SCANNER_EXTENDED) && defined(ENABLE_PATTERN_RAINBOW_CYCLE) && defined(ENABLE_PATTERN_STRIPES) \
     && defined(ENABLE_PATTERN_FADE) && defined(ENABLE_PATTERN_COLOR_WIPE) && defined(ENABLE_PATTERN_HEARTBEAT)
 void allPatternsRandomHandler(NeoPatterns *aLedsPtr) {
-    LongUnion tRandom; // usage of Long union saves 4 bytes and is way faster
-    tRandom.Long = random();
 
-    uint8_t tDuration = ((tRandom.UBytes[2] * (81 - 40)) >> 8) + 40; // = random(40, 81); fastest version
-//    uint8_t tDuration = (tRandom.UBytes[2] % 41) + 40;  // = random(40, 81);
-    uint8_t tColor = tRandom.UBytes[1];                 // = random(256)
+    uint8_t tDuration = random8(40, 81);
+    uint8_t tColor = random8(255);
 
-    switch ((tRandom.UBytes[0] * 15) >> 8) { // = random(15)
+    uint8_t tState = random8(15);
+    switch (tState) {
     case 0:
         // Cylon 3 times bouncing
 #if defined(ENABLE_PATTERN_SCANNER_EXTENDED)
@@ -2140,7 +2440,7 @@ void allPatternsRandomHandler(NeoPatterns *aLedsPtr) {
     case 7:
         // Color wipe DO_NOT_CLEAR
 #if defined(ENABLE_PATTERN_COLOR_WIPE)
-        aLedsPtr->ColorWipe(NeoPatterns::Wheel(tColor), tDuration, FLAG_DO_NOT_CLEAR, (tColor & DIRECTION_DOWN));
+        aLedsPtr->ColorWipe(NeoPatterns::Wheel(tColor), tDuration, DO_NOT_CLEAR_PATTERN_BEFORE, (tColor & DIRECTION_DOWN));
 #else
         aLedsPtr->Delay(100);
 #endif
@@ -2171,27 +2471,47 @@ void allPatternsRandomHandler(NeoPatterns *aLedsPtr) {
 #endif
         break;
     case 11:
-#if defined(ENABLE_PATTERN_FIRE)
-        if ((aLedsPtr->PixelFlags & PIXEL_FLAG_GEOMETRY_CIRCLE) == 0) {
-            //Fire
-            aLedsPtr->Fire(tDuration * 2, tDuration / 2);
+#if defined(ENABLE_PATTERN_FIRE) || defined(ENABLE_PATTERN_EMBER)
+        if (!(aLedsPtr->PixelFlags & PIXEL_FLAG_GEOMETRY_CIRCLE)) {
+#  if defined(ENABLE_PATTERN_FIRE) && defined(ENABLE_PATTERN_EMBER)
+            if (tColor & 0x01)
+#  endif
+#  if defined(ENABLE_PATTERN_FIRE)
+                    {
+                //Fire
+                aLedsPtr->Fire(tDuration * 2, tDuration / 2); // *2 -> steps, /2 -> millis
+            }
+#  endif
+#  if defined(ENABLE_PATTERN_FIRE) && defined(ENABLE_PATTERN_EMBER)
+            else
+#  endif
+#  if defined(ENABLE_PATTERN_EMBER)
+            {
+                // Ember
+                aLedsPtr->Ember(100, 60, 20, EMBER_MODE_RANDOM_SOME_DARKER_AND_BRIGHTER, tDuration / 2, tDuration / 8); // 20 -> Factor 5, /8 -> repetitions
+            }
+#  endif
+#  if defined(ENABLE_PATTERN_SCANNER_EXTENDED)
         } else {
             // rocket start at both end
             aLedsPtr->ScannerExtended(NeoPatterns::Wheel(tColor), 5, tDuration, 0,
             FLAG_SCANNER_EXT_START_AT_BOTH_ENDS | FLAG_SCANNER_EXT_VANISH_COMPLETE | FLAG_DO_NOT_CLEAR);
+#  endif
         }
 #else
-        aLedsPtr->Delay(100);
+    aLedsPtr->Delay(100);
 #endif
         break;
     case 12:
 #if defined(ENABLE_PATTERN_BOUNCING_BALL)
         // BouncingBall only for bars
-        if ((aLedsPtr->PixelFlags & PIXEL_FLAG_GEOMETRY_CIRCLE) == 0) {
+        if (!(aLedsPtr->PixelFlags & PIXEL_FLAG_GEOMETRY_CIRCLE)) {
             aLedsPtr->BouncingBall(NeoPatterns::Wheel(tColor), aLedsPtr->numPixels() - 1);
+#  if defined(ENABLE_PATTERN_FADE)
         } else {
             // Fade to complement
             aLedsPtr->Fade(NeoPatterns::Wheel(tColor), NeoPatterns::Wheel(tColor + 0x80), 64, tDuration);
+#  endif
         }
 #else
         aLedsPtr->Delay(100);
@@ -2200,8 +2520,7 @@ void allPatternsRandomHandler(NeoPatterns *aLedsPtr) {
     case 13:
 #if defined(ENABLE_PATTERN_FLASH)
         // 5 Flashes
-        aLedsPtr->Flash(NeoPatterns::Wheel(tColor),tDuration, COLOR32_BLACK, tDuration * 2, 5, true);
-        break;
+        aLedsPtr->Flash(NeoPatterns::Wheel(tColor), tDuration, COLOR32_BLACK, tDuration * 2, 5, true);
 #else
         aLedsPtr->Delay(100);
 #endif
@@ -2231,7 +2550,7 @@ void allPatternsRandomHandler(NeoPatterns *aLedsPtr) {
 #endif
     Serial.print(aLedsPtr->ActivePattern);
     Serial.print(F(" State="));
-    Serial.println((tRandom.UBytes[0] * 13) >> 8);
+    Serial.println(tState); // must be the same formula as used for switch above
 #endif
 }
 #endif
